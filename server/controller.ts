@@ -332,12 +332,12 @@ const loginUser = async (req: Request, res: Response) => {
     httpOnly: true,
     secure: true,
     maxAge: 3600000,
-    sameSite: 'none',
+    sameSite: 'lax',
   });
   res.status(200).json();
 };
 const logoutUser = async (req: Request, res: Response) => {
-  res.clearCookie('token', { httpOnly: true, secure: true, sameSite: 'none' });
+  res.clearCookie('token', { httpOnly: true, secure: true, sameSite: 'lax' });
   res.status(200).json({ message: 'User logged out successfully' });
 };
 export {
