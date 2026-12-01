@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import {
+  getTaskPrisma,
   getTasksPrisma,
   getProjectsPrisma,
   getProjectPrisma,
@@ -13,10 +14,12 @@ import {
   createTaskForUserPrisma,
   createTaskPrisma,
   updateTaskPrisma,
+  updateSubtaskPrisma,
   deleteTaskPrisma,
   registerUserPrisma,
   loginUserPrisma,
   getMePrisma,
+  postDemoPrisma,
 } from './tasks.ts';
 const formatDeadline = (deadline: Date | null) => {
   if (!deadline) return null;
@@ -31,6 +34,9 @@ const createTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).optional(),
   title: z.string(),
   deadline: z.iso.date().nullable().optional(),
+});
+const updateSubtaskSchema = z.object({
+  completed: z.boolean(),
 });
 const updateTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).optional(),
@@ -66,6 +72,24 @@ const getMe = async (req: Request, res: Response) => {
   }
   const me = await getMePrisma(user?.userId);
   res.status(200).json(me);
+};
+const postDemo = async (req: Request, res: Response) => {
+  const user = await postDemoPrisma();
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+  const token = jwt.sign(
+    { userId: user.id },
+    process.env.JWT_SECRET as string,
+    { expiresIn: '1h' },
+  );
+  res.cookie('token', token, {
+    httpOnly: true,
+    secure: true,
+    maxAge: 3600000,
+    sameSite: 'lax',
+  });
+  res.status(200).json({ message: 'Demo data created successfully' });
 };
 const getProjects = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -156,6 +180,29 @@ const deleteProject = async (req: Request, res: Response) => {
     return res.status(404).json({ error: 'Project not found' });
   }
   res.status(200).json({ message: 'Project deleted successfully' });
+};
+const getTask = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const { id } = getProjectSchema.parse(req.params);
+  const taskId = parseInt(id, 10);
+  const task = await getTaskPrisma(user.userId, taskId);
+  if (!task) {
+    return res.status(404).json({ error: 'Task not found' });
+  }
+  res.status(200).json({
+    id: task.id.toString(),
+    name: task.name,
+    completed: task.published,
+    deadline: formatDeadline(task.deadline),
+    subtasks: task.subtasks.map((subtask) => ({
+      id: subtask.id.toString(),
+      name: subtask.name,
+      completed: subtask.completed,
+    })),
+  });
 };
 const getTasks = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -264,6 +311,29 @@ const updateTask = async (req: Request, res: Response) => {
   };
   res.status(200).json(TaskResponse);
 };
+const updateSubtask = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const taskId = parseInt(req.params.taskId as string, 10);
+  const subtaskId = parseInt(req.params.id as string, 10);
+  const body = updateSubtaskSchema.parse(req.body);
+  const subtask = await updateSubtaskPrisma(
+    user.userId,
+    taskId,
+    subtaskId,
+    body.completed,
+  );
+  if (!subtask) {
+    return res.status(404).json({ error: 'Subtask not found' });
+  }
+  res.status(200).json({
+    id: subtask.id.toString(),
+    name: subtask.name,
+    completed: subtask.completed,
+  });
+};
 const deleteTask = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
   if (!user?.userId) {
@@ -341,10 +411,12 @@ const logoutUser = async (req: Request, res: Response) => {
   res.status(200).json({ message: 'User logged out successfully' });
 };
 export {
+  getTask,
   getTasks,
   createTaskInFirstProject,
   createTask,
   updateTask,
+  updateSubtask,
   deleteTask,
   registerUser,
   loginUser,
@@ -355,4 +427,5 @@ export {
   updateProject,
   deleteProject,
   getMe,
+  postDemo,
 };

@@ -1,6 +1,7 @@
 import prisma from './db.ts';
 import type { Priority } from '../prisma/generated/enums.ts';
-
+import { demoUserName, buildDemoData } from '../prisma/demo-data.ts';
+import crypto from 'node:crypto';
 const getProjectsPrisma = async (userId?: number) => {
   if (!userId) {
     return [];
@@ -91,6 +92,25 @@ const deleteProjectPrisma = async (userId: number, projectId: number) => {
   }
   await prisma.project.delete({ where: { id: projectId } });
   return true;
+};
+const getTaskPrisma = async (userId: number, taskId: number) => {
+  return prisma.task.findFirst({
+    where: { id: taskId, authorId: userId },
+    select: {
+      id: true,
+      name: true,
+      published: true,
+      deadline: true,
+      subtasks: {
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          completed: true,
+        },
+      },
+    },
+  });
 };
 const getTasksPrisma = async (
   userId?: number,
@@ -221,6 +241,33 @@ const updateTaskPrisma = async (
   });
   return updatedTask;
 };
+const updateSubtaskPrisma = async (
+  userId: number,
+  taskId: number,
+  subtaskId: number,
+  completed: boolean,
+) => {
+  const subtask = await prisma.subtask.findFirst({
+    where: {
+      id: subtaskId,
+      taskId,
+      task: { authorId: userId },
+    },
+    select: { id: true },
+  });
+  if (!subtask) {
+    return null;
+  }
+  return prisma.subtask.update({
+    where: { id: subtaskId },
+    data: { completed },
+    select: {
+      id: true,
+      name: true,
+      completed: true,
+    },
+  });
+};
 const deleteTaskPrisma = async (userId: number, taskId: number) => {
   const task = await prisma.task.findFirst({
     where: { id: taskId, authorId: userId },
@@ -266,11 +313,56 @@ const loginUserPrisma = async (email: string) => {
   }
   return user;
 };
+const postDemoPrisma = async () => {
+  await prisma.user.deleteMany({
+    where: {
+      email: { startsWith: 'demo-' },
+      projects: {
+        some: {
+          createdAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+      },
+    },
+  });
+  const emailRandomPrefix = Math.random().toString(36).substring(2, 15);
+  const user = await registerUserPrisma(
+    `demo-${emailRandomPrefix}@example.com`,
+    demoUserName,
+    crypto.randomBytes(32).toString('hex'),
+  );
+  if (!user) {
+    return null;
+  }
+
+  const projects = buildDemoData(new Date());
+  for (const project of projects) {
+    await prisma.project.create({
+      data: {
+        name: project.name,
+        description: project.description,
+        authorId: user.id,
+        tasks: {
+          create: project.tasks.map((task) => ({
+            name: task.name,
+            description: task.description,
+            published: task.completed,
+            priority: task.priority,
+            deadline: task.deadline,
+            authorId: user.id,
+          })),
+        },
+      },
+    });
+  }
+  return user;
+};
 export {
+  getTaskPrisma,
   getTasksPrisma,
   createTaskForUserPrisma,
   createTaskPrisma,
   updateTaskPrisma,
+  updateSubtaskPrisma,
   deleteTaskPrisma,
   registerUserPrisma,
   loginUserPrisma,
@@ -280,4 +372,5 @@ export {
   updateProjectPrisma,
   deleteProjectPrisma,
   getMePrisma,
+  postDemoPrisma,
 };

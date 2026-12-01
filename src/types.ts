@@ -14,6 +14,20 @@ type Task = {
   deadline: string | null;
 };
 
+type Subtask = {
+  id: string;
+  name: string;
+  completed: boolean;
+};
+
+type TaskWithSubtasks = {
+  id: string;
+  name: string;
+  completed: boolean;
+  deadline: string | null;
+  subtasks: Subtask[];
+};
+
 type Project = {
   id: string;
   name: string;
@@ -24,4 +38,4 @@ type Project = {
   tasks: Task[];
 };
 
-export type { TaskStatus, Priority, Task, Project };
+export type { TaskStatus, Priority, Task, Project, Subtask, TaskWithSubtasks };

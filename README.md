@@ -2,9 +2,9 @@
 
 A small task list on the Next.js App Router. The dashboard, the list, and a task page are file routes. The list itself stays in TanStack Query.
 
-Live app: https://refreshing-magic-production.up.railway.app/
+Live app: https://tasks.horokhov.dev/
 
-The page and the API are on Railway. The page calls `https://react-task-manager-production.up.railway.app`. A logged-in request sends the HttpOnly cookie with `credentials`.
+The page and the API are on Railway. The page calls `https://tasks-api.horokhov.dev`. A logged-in request sends the HttpOnly cookie with `credentials`.
 
 ## Routes
 

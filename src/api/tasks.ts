@@ -1,4 +1,4 @@
-import { Task } from '../types';
+import { Task, TaskWithSubtasks } from '../types';
 const API_URL: string = `${process.env.NEXT_PUBLIC_API_URL}/tasks`;
 
 function throwIfNotOk(response: Response, message: string) {
@@ -8,6 +8,20 @@ function throwIfNotOk(response: Response, message: string) {
   }
   throw new Error(message);
 }
+const getTask = async (id: string) => {
+  const response = await fetch(`${API_URL}/${id}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (response.status === 404) {
+    return null;
+  }
+  throwIfNotOk(response, 'Failed to fetch task');
+  return (await response.json()) as TaskWithSubtasks;
+};
+
 const getTasks = async (
   filter: 'active' | 'completed' | 'all' = 'all',
   search?: string,
@@ -86,6 +100,27 @@ const updateTaskCompleted = async (id: string, completed: boolean) => {
   return (await response.json()) as Task;
 };
 
+const updateSubtaskCompleted = async (
+  taskId: string,
+  subtaskId: string,
+  completed: boolean,
+) => {
+  const response = await fetch(`${API_URL}/${taskId}/subtasks/${subtaskId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ completed }),
+  });
+  throwIfNotOk(response, 'Failed to update subtask');
+  return (await response.json()) as {
+    id: string;
+    name: string;
+    completed: boolean;
+  };
+};
+
 const deleteTaskRequest = async (id: string) => {
   const response = await fetch(`${API_URL}/${id}`, {
     method: 'DELETE',
@@ -96,10 +131,12 @@ const deleteTaskRequest = async (id: string) => {
 };
 
 export {
+  getTask,
   getTasks,
   createTaskRequest,
   createProjectTaskRequest,
   updateTaskTitle,
   updateTaskCompleted,
+  updateSubtaskCompleted,
   deleteTaskRequest,
 };

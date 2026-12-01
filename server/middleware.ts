@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { ZodError } from 'zod';
 import { Prisma } from '../prisma/generated/client.ts';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 const limiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -14,12 +14,32 @@ const limiter = rateLimit({
   },
 });
 
+const demoLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => {
+    const bucket = req.header('x-demo-bucket');
+    if (process.env.npm_lifecycle_event === 'test' && bucket) {
+      return bucket;
+    }
+    return ipKeyGenerator(req.ip ?? '');
+  },
+});
+
 export const rateLimitMiddleware = (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   limiter(req, res, next);
+};
+
+export const demoRateLimitMiddleware = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  demoLimiter(req, res, next);
 };
 
 const getErrorMiddleware = (

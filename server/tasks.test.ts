@@ -803,4 +803,375 @@ describe('Tasks API', () => {
       server.close();
     }
   });
+  // demo copy belongs only to the new user
+  it('a demo copy belongs only to the new user', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const userIds: number[] = [];
+    const visit = async () => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/demo`, {
+        method: 'POST',
+      });
+      assert.equal(response.status, 200);
+      const cookie = response.headers.get('Set-Cookie')?.split(';')[0];
+      const meResponse = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: {
+          Cookie: cookie ?? '',
+        },
+      });
+      const me = (await meResponse.json()) as { id: number };
+      userIds.push(me.id);
+      const tasksResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks?status=all`,
+        {
+          headers: {
+            Cookie: cookie ?? '',
+          },
+        },
+      );
+      const tasks = (await tasksResponse.json()) as { id: string }[];
+      return tasks.map((task) => task.id);
+    };
+    try {
+      const first = await visit();
+      const second = await visit();
+      assert.ok(first.length > 0);
+      assert.ok(second.length > 0);
+      assert.equal(
+        first.some((id) => second.includes(id)),
+        false,
+      );
+      assert.equal(
+        second.some((id) => first.includes(id)),
+        false,
+      );
+    } finally {
+      for (const id of userIds) {
+        await prisma.project.deleteMany({
+          where: {
+            authorId: id,
+          },
+        });
+        await prisma.user.delete({
+          where: {
+            id: id,
+          },
+        });
+      }
+      server.close();
+    }
+  });
+  // an expired demo copy is deleted on the next call
+  it('an expired demo copy is gone after the next call', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const userIds: number[] = [];
+    const openDemo = async () => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/demo`, {
+        method: 'POST',
+      });
+      assert.equal(response.status, 200);
+      const cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+      const meResponse = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: {
+          Cookie: cookie,
+        },
+      });
+      const me = (await meResponse.json()) as { id: number };
+      userIds.push(me.id);
+      return me.id;
+    };
+    try {
+      const expiredId = await openDemo();
+      const expiredAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      await prisma.project.updateMany({
+        where: {
+          authorId: expiredId,
+        },
+        data: {
+          createdAt: expiredAt,
+        },
+      });
+      await prisma.task.updateMany({
+        where: {
+          authorId: expiredId,
+        },
+        data: {
+          createdAt: expiredAt,
+        },
+      });
+      const freshId = await openDemo();
+      const expiredUser = await prisma.user.findUnique({
+        where: {
+          id: expiredId,
+        },
+      });
+      const expiredProjects = await prisma.project.count({
+        where: {
+          authorId: expiredId,
+        },
+      });
+      const expiredTasks = await prisma.task.count({
+        where: {
+          authorId: expiredId,
+        },
+      });
+      const freshTasks = await prisma.task.count({
+        where: {
+          authorId: freshId,
+        },
+      });
+      assert.equal(expiredUser, null);
+      assert.equal(expiredProjects, 0);
+      assert.equal(expiredTasks, 0);
+      assert.ok(freshTasks > 0);
+    } finally {
+      for (const id of userIds) {
+        await prisma.task.deleteMany({
+          where: {
+            authorId: id,
+          },
+        });
+        await prisma.project.deleteMany({
+          where: {
+            authorId: id,
+          },
+        });
+        await prisma.user.deleteMany({
+          where: {
+            id: id,
+          },
+        });
+      }
+      server.close();
+    }
+  });
+  it('the sixth demo call in a minute is rejected', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const userIds: number[] = [];
+    try {
+      const statuses: number[] = [];
+      for (let call = 0; call < 6; call++) {
+        const response = await fetch(`http://127.0.0.1:${address.port}/demo`, {
+          method: 'POST',
+          headers: {
+            'x-demo-bucket': 'limit',
+          },
+        });
+        statuses.push(response.status);
+        if (response.status !== 200) {
+          continue;
+        }
+        const cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+        const meResponse = await fetch(`http://127.0.0.1:${address.port}/me`, {
+          headers: {
+            Cookie: cookie,
+          },
+        });
+        const me = (await meResponse.json()) as { id: number };
+        userIds.push(me.id);
+      }
+      assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
+    } finally {
+      for (const id of userIds) {
+        await prisma.task.deleteMany({
+          where: {
+            authorId: id,
+          },
+        });
+        await prisma.project.deleteMany({
+          where: {
+            authorId: id,
+          },
+        });
+        await prisma.user.deleteMany({
+          where: {
+            id: id,
+          },
+        });
+      }
+      server.close();
+    }
+  });
+  it('a task is returned with its subtasks', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    let ownerId: number | undefined;
+    let otherId: number | undefined;
+    let projectId: number | undefined;
+    try {
+      await registerUser('test-subtask-owner@test.com', server);
+      await registerUser('test-subtask-other@test.com', server);
+      const owner = await prisma.user.findUnique({
+        where: { email: 'test-subtask-owner@test.com' },
+      });
+      const other = await prisma.user.findUnique({
+        where: { email: 'test-subtask-other@test.com' },
+      });
+      if (!owner || !other) {
+        throw new Error('User not found');
+      }
+      ownerId = owner.id;
+      otherId = other.id;
+      const project = await createProject(owner.id);
+      projectId = project.id;
+      const task = await createTask(owner.id, project.id);
+      await prisma.subtask.create({
+        data: { name: 'Draft the outline', completed: false, taskId: task.id },
+      });
+      await prisma.subtask.create({
+        data: { name: 'Write the draft', completed: true, taskId: task.id },
+      });
+      const loginResponse = await loginUser(
+        'test-subtask-owner@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}`,
+        {
+          headers: { Cookie: cookie },
+        },
+      );
+      assert.equal(response.status, 200);
+      const body = (await response.json()) as {
+        id: string;
+        name: string;
+        completed: boolean;
+        subtasks: { id: string; name: string; completed: boolean }[];
+      };
+      assert.equal(body.id, task.id.toString());
+      assert.equal(body.name, 'Test Task');
+      assert.equal(body.completed, false);
+      assert.deepEqual(
+        body.subtasks.map((subtask) => ({
+          name: subtask.name,
+          completed: subtask.completed,
+        })),
+        [
+          { name: 'Draft the outline', completed: false },
+          { name: 'Write the draft', completed: true },
+        ],
+      );
+      const listResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks?status=all`,
+        { headers: { Cookie: cookie } },
+      );
+      const list = (await listResponse.json()) as { subtasks?: unknown }[];
+      assert.equal(
+        list.some((item) => item.subtasks !== undefined),
+        false,
+      );
+      const otherLogin = await loginUser('test-subtask-other@test.com', server);
+      const otherCookie = otherLogin.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const foreign = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}`,
+        { headers: { Cookie: otherCookie } },
+      );
+      assert.equal(foreign.status, 404);
+    } finally {
+      if (projectId !== undefined && ownerId !== undefined) {
+        await deleteProjectAndUser(projectId, ownerId);
+      }
+      if (otherId !== undefined) {
+        await prisma.user.delete({ where: { id: otherId } });
+      }
+      server.close();
+    }
+  });
+  it('a subtask tick is saved for its owner', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    let ownerId: number | undefined;
+    let otherId: number | undefined;
+    let projectId: number | undefined;
+    try {
+      await registerUser('test-subtask-tick-owner@test.com', server);
+      await registerUser('test-subtask-tick-other@test.com', server);
+      const owner = await prisma.user.findUnique({
+        where: { email: 'test-subtask-tick-owner@test.com' },
+      });
+      const other = await prisma.user.findUnique({
+        where: { email: 'test-subtask-tick-other@test.com' },
+      });
+      if (!owner || !other) {
+        throw new Error('User not found');
+      }
+      ownerId = owner.id;
+      otherId = other.id;
+      const project = await createProject(owner.id);
+      projectId = project.id;
+      const task = await createTask(owner.id, project.id);
+      const subtask = await prisma.subtask.create({
+        data: { name: 'Draft the outline', completed: false, taskId: task.id },
+      });
+      const loginResponse = await loginUser(
+        'test-subtask-tick-owner@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks/${subtask.id}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ completed: true }),
+        },
+      );
+      const body = (await response.json()) as {
+        id: string;
+        name: string;
+        completed: boolean;
+      };
+      const row = await prisma.subtask.findUnique({
+        where: { id: subtask.id },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(body.id, subtask.id.toString());
+      assert.equal(body.name, 'Draft the outline');
+      assert.equal(body.completed, true);
+      assert.equal(row?.completed, true);
+      const otherLogin = await loginUser(
+        'test-subtask-tick-other@test.com',
+        server,
+      );
+      const otherCookie = otherLogin.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const foreign = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks/${subtask.id}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Cookie: otherCookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ completed: false }),
+        },
+      );
+      const still = await prisma.subtask.findUnique({
+        where: { id: subtask.id },
+      });
+      assert.equal(foreign.status, 404);
+      assert.equal(still?.completed, true);
+    } finally {
+      if (projectId !== undefined && ownerId !== undefined) {
+        await deleteProjectAndUser(projectId, ownerId);
+      }
+      if (otherId !== undefined) {
+        await prisma.user.delete({ where: { id: otherId } });
+      }
+      server.close();
+    }
+  });
 });

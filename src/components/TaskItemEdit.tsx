@@ -3,13 +3,15 @@ import { Task } from '../types';
 import Button from './Button';
 import { motion } from 'framer-motion';
 
+type TaskRow = Pick<Task, 'id' | 'name' | 'completed'>;
+
 export default function TaskItemEdit({
   task,
   editTask,
   editingTask,
   editingId,
 }: {
-  task: Task;
+  task: TaskRow;
   editTask: (id: string, title: string) => Promise<boolean>;
   editingTask: boolean;
   editingId: string | null;

@@ -2,6 +2,8 @@ import type { Task } from '../types';
 import TaskItemEdit from './TaskItemEdit';
 import Button from './Button';
 import { motion } from 'framer-motion';
+
+type TaskRow = Pick<Task, 'id' | 'name' | 'completed' | 'deadline'>;
 function TaskItem({
   task,
   deleteTask,
@@ -18,7 +20,7 @@ function TaskItem({
   toggleCompleteId,
   hidden = false, // default to false if not provided
 }: {
-  task: Task;
+  task: TaskRow;
   deleteTask: (id: string) => void;
   toggleComplete: (id: string) => void;
   editTask: (id: string, title: string) => Promise<boolean>;
