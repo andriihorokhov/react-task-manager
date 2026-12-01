@@ -3,6 +3,7 @@ import {
   createTaskInFirstProject,
   createTask,
   getTask,
+  createSubtasks,
   getTasks,
   getProjects,
   updateTask,
@@ -35,6 +36,7 @@ router.patch('/projects/:id', getTokenMiddleware, updateProject);
 router.delete('/projects/:id', getTokenMiddleware, deleteProject);
 router.get('/tasks', getTokenMiddleware, getTasks);
 router.get('/tasks/:id', getTokenMiddleware, getTask);
+router.post('/tasks/:id/subtasks', getTokenMiddleware, createSubtasks);
 router.post('/tasks', getTokenMiddleware, createTaskInFirstProject);
 router.post('/projects/:id/tasks', getTokenMiddleware, createTask);
 router.patch('/tasks/:id', getTokenMiddleware, updateTask);

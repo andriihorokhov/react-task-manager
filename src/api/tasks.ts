@@ -121,6 +121,27 @@ const updateSubtaskCompleted = async (
   };
 };
 
+const createSubtasksRequest = async (taskId: string) => {
+  const response = await fetch(`${API_URL}/${taskId}/subtasks`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (response.ok) {
+    return (await response.json()) as {
+      id: string;
+      name: string;
+      completed: boolean;
+    }[];
+  }
+  if (response.status === 401) {
+    throw new Error('Unauthorized');
+  }
+  const body = (await response.json().catch(() => null)) as {
+    error?: string;
+  } | null;
+  throw new Error(body?.error ?? 'Failed to break the task into subtasks');
+};
+
 const deleteTaskRequest = async (id: string) => {
   const response = await fetch(`${API_URL}/${id}`, {
     method: 'DELETE',
@@ -138,5 +159,6 @@ export {
   updateTaskTitle,
   updateTaskCompleted,
   updateSubtaskCompleted,
+  createSubtasksRequest,
   deleteTaskRequest,
 };

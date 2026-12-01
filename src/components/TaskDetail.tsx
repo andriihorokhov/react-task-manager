@@ -4,12 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
 import TaskItem from './TaskItem';
 import {
+  createSubtasksRequest,
   deleteTaskRequest,
   getTask,
   updateSubtaskCompleted,
   updateTaskCompleted,
   updateTaskTitle,
 } from '../api/tasks';
+import Button from './Button';
 
 export default function TaskDetail() {
   const params = useParams();
@@ -38,6 +40,22 @@ export default function TaskDetail() {
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [subtaskError, setSubtaskError] = useState<string | null>(null);
+  const [breakingTask, setBreakingTask] = useState(false);
+
+  const breakIntoSubtasks = async () => {
+    try {
+      setBreakingTask(true);
+      setSubtaskError(null);
+      await createSubtasksRequest(id);
+      await queryClient.invalidateQueries({ queryKey: ['task', id] });
+    } catch (breakError) {
+      setSubtaskError(
+        breakError instanceof Error ? breakError.message : 'An error occurred',
+      );
+    } finally {
+      setBreakingTask(false);
+    }
+  };
 
   const toggleSubtask = async (subtaskId: string, completed: boolean) => {
     try {
@@ -146,6 +164,16 @@ export default function TaskDetail() {
         toggleCompleteTaskError={toggleCompleteTaskError}
         toggleCompleteId={toggleCompleteId}
       />
+      <Button
+        variant="primary"
+        type="button"
+        onClick={() => {
+          void breakIntoSubtasks();
+        }}
+        disabled={breakingTask}
+      >
+        {breakingTask ? 'Breaking...' : 'Break into subtasks'}
+      </Button>
       <ul>
         {task.subtasks.map((subtask) => (
           <li key={subtask.id}>

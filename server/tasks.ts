@@ -112,6 +112,31 @@ const getTaskPrisma = async (userId: number, taskId: number) => {
     },
   });
 };
+const createSubtasksPrisma = async (
+  userId: number,
+  taskId: number,
+  names: string[],
+) => {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, authorId: userId },
+    select: { id: true },
+  });
+  if (!task) {
+    return null;
+  }
+  return prisma.subtask.createManyAndReturn({
+    data: names.map((name) => ({
+      name,
+      taskId,
+      completed: false,
+    })),
+    select: {
+      id: true,
+      name: true,
+      completed: true,
+    },
+  });
+};
 const getTasksPrisma = async (
   userId?: number,
   published: 'all' | 'active' | 'completed' = 'all',
@@ -358,6 +383,7 @@ const postDemoPrisma = async () => {
 };
 export {
   getTaskPrisma,
+  createSubtasksPrisma,
   getTasksPrisma,
   createTaskForUserPrisma,
   createTaskPrisma,

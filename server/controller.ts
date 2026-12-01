@@ -3,8 +3,10 @@ import { z } from 'zod';
 import crypto from 'node:crypto';
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { breakIntoSubtasks } from './model.ts';
 import {
   getTaskPrisma,
+  createSubtasksPrisma,
   getTasksPrisma,
   getProjectsPrisma,
   getProjectPrisma,
@@ -203,6 +205,50 @@ const getTask = async (req: Request, res: Response) => {
       completed: subtask.completed,
     })),
   });
+};
+const createSubtasks = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const { id } = getProjectSchema.parse(req.params);
+  const taskId = parseInt(id, 10);
+  const task = await getTaskPrisma(user.userId, taskId);
+  if (!task) {
+    return res.status(404).json({ error: 'Task not found' });
+  }
+  let subtasks: { name: string }[] | null;
+  try {
+    subtasks = await breakIntoSubtasks(task.name);
+  } catch (error) {
+    if (
+      (error instanceof DOMException || error instanceof Error) &&
+      error.name === 'TimeoutError'
+    ) {
+      return res.status(504).json({ error: 'The model took too long' });
+    }
+    throw error;
+  }
+  if (!subtasks) {
+    return res
+      .status(422)
+      .json({ error: 'The model response could not be saved' });
+  }
+  const created = await createSubtasksPrisma(
+    user.userId,
+    taskId,
+    subtasks.map((subtask) => subtask.name),
+  );
+  if (!created) {
+    return res.status(404).json({ error: 'Task not found' });
+  }
+  res.status(201).json(
+    created.map((subtask) => ({
+      id: subtask.id.toString(),
+      name: subtask.name,
+      completed: subtask.completed,
+    })),
+  );
 };
 const getTasks = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -412,6 +458,7 @@ const logoutUser = async (req: Request, res: Response) => {
 };
 export {
   getTask,
+  createSubtasks,
   getTasks,
   createTaskInFirstProject,
   createTask,
