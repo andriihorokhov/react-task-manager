@@ -137,6 +137,101 @@ const createSubtasksPrisma = async (
     },
   });
 };
+const JOBS_PER_USER_PER_MINUTE = 5;
+
+const createSubtasksJobPrisma = async (userId: number, taskId: number) => {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, authorId: userId },
+    select: { id: true },
+  });
+  if (!task) {
+    return { ok: false as const, reason: 'not_found' as const };
+  }
+  const recentJobs = await prisma.job.count({
+    where: {
+      createdAt: { gte: new Date(Date.now() - 60_000) },
+      task: { authorId: userId },
+    },
+  });
+  if (recentJobs >= JOBS_PER_USER_PER_MINUTE) {
+    return { ok: false as const, reason: 'limited' as const };
+  }
+  const job = await prisma.job.create({
+    data: { taskId },
+    select: {
+      id: true,
+      status: true,
+      taskId: true,
+    },
+  });
+  return { ok: true as const, job };
+};
+const getJobPrisma = async (userId: number, taskId: number, jobId: number) => {
+  return prisma.job.findFirst({
+    where: {
+      id: jobId,
+      taskId,
+      task: { authorId: userId },
+    },
+    select: {
+      id: true,
+      status: true,
+      error: true,
+    },
+  });
+};
+const claimJobPrisma = async (jobId: number) => {
+  const claimed = await prisma.job.updateMany({
+    where: { id: jobId, status: 'pending' },
+    data: { status: 'running' },
+  });
+  if (claimed.count === 0) {
+    return null;
+  }
+  return prisma.job.findUnique({
+    where: { id: jobId },
+    select: {
+      id: true,
+      task: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  });
+};
+const failJobPrisma = async (jobId: number, error: string) => {
+  return prisma.job.update({
+    where: { id: jobId },
+    data: {
+      status: 'failed',
+      error,
+    },
+  });
+};
+const completeJobWithSubtasksPrisma = async (
+  jobId: number,
+  taskId: number,
+  names: string[],
+) => {
+  return prisma.$transaction(async (tx) => {
+    await tx.subtask.createMany({
+      data: names.map((name) => ({
+        name,
+        taskId,
+        completed: false,
+      })),
+    });
+    return tx.job.update({
+      where: { id: jobId },
+      data: {
+        status: 'completed',
+        error: null,
+      },
+    });
+  });
+};
 const getTasksPrisma = async (
   userId?: number,
   published: 'all' | 'active' | 'completed' = 'all',
@@ -166,7 +261,6 @@ const getTasksPrisma = async (
   });
   return tasks;
 };
-
 const createTaskForUserPrisma = async (
   userId: number,
   title: string,
@@ -223,7 +317,6 @@ const createTaskPrisma = async (
   });
   return newTask;
 };
-
 const updateTaskPrisma = async (
   userId: number,
   taskId: number,
@@ -328,7 +421,6 @@ const registerUserPrisma = async (
   });
   return user;
 };
-
 const loginUserPrisma = async (email: string) => {
   const user = await prisma.user.findFirst({
     where: { email },
@@ -384,6 +476,11 @@ const postDemoPrisma = async () => {
 export {
   getTaskPrisma,
   createSubtasksPrisma,
+  createSubtasksJobPrisma,
+  getJobPrisma,
+  claimJobPrisma,
+  failJobPrisma,
+  completeJobWithSubtasksPrisma,
   getTasksPrisma,
   createTaskForUserPrisma,
   createTaskPrisma,

@@ -49,6 +49,7 @@ model Task {
     priority    Priority   @default(low)
     deadline    DateTime?  @db.Date
     subtasks    Subtask[]
+    jobs        Job[]
 }
 
 model Subtask {
@@ -58,3 +59,21 @@ model Subtask {
     task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
     taskId      Int
 } 
+
+enum JobStatus {
+  pending
+  running
+  completed
+  failed
+}
+
+model Job {
+  id        Int       @id @default(autoincrement())
+  status    JobStatus @default(pending)
+  error     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    Int
+  @@index([taskId])
+}

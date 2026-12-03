@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import TaskItem from './TaskItem';
 import {
   createSubtasksRequest,
+  pollJob,
   deleteTaskRequest,
   getTask,
   updateSubtaskCompleted,
@@ -46,7 +47,11 @@ export default function TaskDetail() {
     try {
       setBreakingTask(true);
       setSubtaskError(null);
-      await createSubtasksRequest(id);
+      const { jobId } = await createSubtasksRequest(id);
+      const job = await pollJob(id, jobId);
+      if (job.status === 'failed') {
+        throw new Error(job.error ?? 'The job failed');
+      }
       await queryClient.invalidateQueries({ queryKey: ['task', id] });
     } catch (breakError) {
       setSubtaskError(

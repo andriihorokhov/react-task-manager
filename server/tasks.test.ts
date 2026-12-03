@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import prisma from './db.ts';
+import { LIMIT_REACHED, MODEL_TIMEOUT, runSubtasksJob } from './worker.ts';
 const app = await import('./app.ts');
 
 const createUser = async (email: string) => {
@@ -1172,6 +1173,278 @@ describe('Tasks API', () => {
         await prisma.user.delete({ where: { id: otherId } });
       }
       server.close();
+    }
+  });
+  it('breaking into subtasks returns 202 and leaves subtasks empty until the worker runs', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    let ownerId: number | undefined;
+    let otherId: number | undefined;
+    let projectId: number | undefined;
+    try {
+      await registerUser('test-subtasks-job-owner@test.com', server);
+      await registerUser('test-subtasks-job-other@test.com', server);
+      const owner = await prisma.user.findUnique({
+        where: { email: 'test-subtasks-job-owner@test.com' },
+      });
+      const other = await prisma.user.findUnique({
+        where: { email: 'test-subtasks-job-other@test.com' },
+      });
+      if (!owner || !other) {
+        throw new Error('User not found');
+      }
+      ownerId = owner.id;
+      otherId = other.id;
+      const project = await createProject(owner.id);
+      projectId = project.id;
+      const task = await createTask(owner.id, project.id);
+      const loginResponse = await loginUser(
+        'test-subtasks-job-owner@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks`,
+        {
+          method: 'POST',
+          headers: { Cookie: cookie },
+        },
+      );
+      assert.equal(response.status, 202);
+      const body = (await response.json()) as { jobId: string };
+      const job = await prisma.job.findUnique({
+        where: { id: parseInt(body.jobId, 10) },
+      });
+      assert.ok(job);
+      assert.equal(body.jobId, job!.id.toString());
+      assert.equal(job!.status, 'pending');
+      assert.equal(job!.taskId, task.id);
+      assert.equal(job!.error, null);
+      const subtaskCount = await prisma.subtask.count({
+        where: { taskId: task.id },
+      });
+      assert.equal(subtaskCount, 0);
+      const otherLogin = await loginUser(
+        'test-subtasks-job-other@test.com',
+        server,
+      );
+      const otherCookie = otherLogin.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const foreign = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks`,
+        {
+          method: 'POST',
+          headers: { Cookie: otherCookie },
+        },
+      );
+      assert.equal(foreign.status, 404);
+      const statusResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/jobs/${body.jobId}`,
+        { headers: { Cookie: cookie } },
+      );
+      assert.equal(statusResponse.status, 200);
+      const statusBody = (await statusResponse.json()) as {
+        id: string;
+        status: string;
+        error: string | null;
+      };
+      assert.equal(statusBody.id, body.jobId);
+      assert.equal(statusBody.status, 'pending');
+      assert.equal(statusBody.error, null);
+      const foreignJob = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/jobs/${body.jobId}`,
+        { headers: { Cookie: otherCookie } },
+      );
+      assert.equal(foreignJob.status, 404);
+    } finally {
+      if (projectId !== undefined && ownerId !== undefined) {
+        await deleteProjectAndUser(projectId, ownerId);
+      }
+      if (otherId !== undefined) {
+        await prisma.user.delete({ where: { id: otherId } });
+      }
+      server.close();
+    }
+  });
+  it('the sixth job in a minute is rejected for that user', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    let ownerId: number | undefined;
+    let otherId: number | undefined;
+    let projectId: number | undefined;
+    let otherProjectId: number | undefined;
+    try {
+      await registerUser('test-job-limit-owner@test.com', server);
+      await registerUser('test-job-limit-other@test.com', server);
+      const owner = await prisma.user.findUnique({
+        where: { email: 'test-job-limit-owner@test.com' },
+      });
+      const other = await prisma.user.findUnique({
+        where: { email: 'test-job-limit-other@test.com' },
+      });
+      if (!owner || !other) {
+        throw new Error('User not found');
+      }
+      ownerId = owner.id;
+      otherId = other.id;
+      const project = await createProject(owner.id);
+      projectId = project.id;
+      const otherProject = await createProject(other.id);
+      otherProjectId = otherProject.id;
+      const task = await createTask(owner.id, project.id);
+      const otherTask = await createTask(other.id, otherProject.id);
+      const loginResponse = await loginUser(
+        'test-job-limit-owner@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const statuses: number[] = [];
+      for (let call = 0; call < 6; call++) {
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks`,
+          {
+            method: 'POST',
+            headers: { Cookie: cookie },
+          },
+        );
+        statuses.push(response.status);
+      }
+      const jobCount = await prisma.job.count({
+        where: { taskId: task.id },
+      });
+      assert.deepEqual(statuses, [202, 202, 202, 202, 202, 429]);
+      assert.equal(jobCount, 5);
+      const otherLogin = await loginUser(
+        'test-job-limit-other@test.com',
+        server,
+      );
+      const otherCookie = otherLogin.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const otherResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${otherTask.id}/subtasks`,
+        {
+          method: 'POST',
+          headers: { Cookie: otherCookie },
+        },
+      );
+      assert.equal(otherResponse.status, 202);
+    } finally {
+      if (projectId !== undefined && ownerId !== undefined) {
+        await deleteProjectAndUser(projectId, ownerId);
+      }
+      if (otherProjectId !== undefined && otherId !== undefined) {
+        await deleteProjectAndUser(otherProjectId, otherId);
+      }
+      server.close();
+    }
+  });
+  it('the worker writes subtasks when the model answers', async () => {
+    const owner = await createUser('test-worker-ok@test.com');
+    const project = await createProject(owner.id);
+    try {
+      const task = await createTask(owner.id, project.id);
+      const job = await prisma.job.create({ data: { taskId: task.id } });
+      await runSubtasksJob(job.id, async () => [
+        { name: 'Outline' },
+        { name: 'Draft' },
+      ]);
+      const done = await prisma.job.findUnique({ where: { id: job.id } });
+      const subtasks = await prisma.subtask.findMany({
+        where: { taskId: task.id },
+        orderBy: { id: 'asc' },
+      });
+      assert.equal(done?.status, 'completed');
+      assert.equal(done?.error, null);
+      assert.deepEqual(
+        subtasks.map((subtask) => subtask.name),
+        ['Outline', 'Draft'],
+      );
+    } finally {
+      await deleteProjectAndUser(project.id, owner.id);
+    }
+  });
+  it('a 429 fails the job without a retry and leaves no subtasks', async () => {
+    const owner = await createUser('test-worker-429@test.com');
+    const project = await createProject(owner.id);
+    try {
+      const task = await createTask(owner.id, project.id);
+      const job = await prisma.job.create({ data: { taskId: task.id } });
+      let calls = 0;
+      const limitError = Object.assign(new Error('RESOURCE_EXHAUSTED'), {
+        status: 429,
+      });
+      await runSubtasksJob(job.id, async () => {
+        calls += 1;
+        throw limitError;
+      });
+      const done = await prisma.job.findUnique({ where: { id: job.id } });
+      const subtaskCount = await prisma.subtask.count({
+        where: { taskId: task.id },
+      });
+      assert.equal(calls, 1);
+      assert.equal(done?.status, 'failed');
+      assert.equal(done?.error, LIMIT_REACHED);
+      assert.equal(subtaskCount, 0);
+    } finally {
+      await deleteProjectAndUser(project.id, owner.id);
+    }
+  });
+  it('a timeout retries once then fails with no subtasks', async () => {
+    const owner = await createUser('test-worker-timeout@test.com');
+    const project = await createProject(owner.id);
+    try {
+      const task = await createTask(owner.id, project.id);
+      const job = await prisma.job.create({ data: { taskId: task.id } });
+      let calls = 0;
+      const timeout = new Error('The operation was aborted due to timeout');
+      timeout.name = 'TimeoutError';
+      await runSubtasksJob(job.id, async () => {
+        calls += 1;
+        throw timeout;
+      });
+      const done = await prisma.job.findUnique({ where: { id: job.id } });
+      const subtaskCount = await prisma.subtask.count({
+        where: { taskId: task.id },
+      });
+      assert.equal(calls, 2);
+      assert.equal(done?.status, 'failed');
+      assert.equal(done?.error, MODEL_TIMEOUT);
+      assert.equal(subtaskCount, 0);
+    } finally {
+      await deleteProjectAndUser(project.id, owner.id);
+    }
+  });
+  it('a timeout then a model answer completes the job', async () => {
+    const owner = await createUser('test-worker-retry-ok@test.com');
+    const project = await createProject(owner.id);
+    try {
+      const task = await createTask(owner.id, project.id);
+      const job = await prisma.job.create({ data: { taskId: task.id } });
+      let calls = 0;
+      const timeout = new Error('The operation was aborted due to timeout');
+      timeout.name = 'TimeoutError';
+      await runSubtasksJob(job.id, async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw timeout;
+        }
+        return [{ name: 'Retry step' }];
+      });
+      const done = await prisma.job.findUnique({ where: { id: job.id } });
+      const subtasks = await prisma.subtask.findMany({
+        where: { taskId: task.id },
+      });
+      assert.equal(calls, 2);
+      assert.equal(done?.status, 'completed');
+      assert.equal(subtasks[0]?.name, 'Retry step');
+    } finally {
+      await deleteProjectAndUser(project.id, owner.id);
     }
   });
 });

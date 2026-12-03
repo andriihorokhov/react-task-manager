@@ -126,12 +126,8 @@ const createSubtasksRequest = async (taskId: string) => {
     method: 'POST',
     credentials: 'include',
   });
-  if (response.ok) {
-    return (await response.json()) as {
-      id: string;
-      name: string;
-      completed: boolean;
-    }[];
+  if (response.status === 202) {
+    return (await response.json()) as { jobId: string };
   }
   if (response.status === 401) {
     throw new Error('Unauthorized');
@@ -140,6 +136,37 @@ const createSubtasksRequest = async (taskId: string) => {
     error?: string;
   } | null;
   throw new Error(body?.error ?? 'Failed to break the task into subtasks');
+};
+
+const getJobRequest = async (taskId: string, jobId: string) => {
+  const response = await fetch(`${API_URL}/${taskId}/jobs/${jobId}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (response.status === 404) {
+    throw new Error('Job not found');
+  }
+  throwIfNotOk(response, 'Failed to fetch job');
+  return (await response.json()) as {
+    id: string;
+    status: 'pending' | 'running' | 'completed' | 'failed';
+    error: string | null;
+  };
+};
+
+const pollJob = async (taskId: string, jobId: string) => {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const job = await getJobRequest(taskId, jobId);
+    if (job.status === 'completed' || job.status === 'failed') {
+      return job;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
+    });
+  }
+  throw new Error('The job took too long');
 };
 
 const deleteTaskRequest = async (id: string) => {
@@ -160,5 +187,7 @@ export {
   updateTaskCompleted,
   updateSubtaskCompleted,
   createSubtasksRequest,
+  getJobRequest,
+  pollJob,
   deleteTaskRequest,
 };
