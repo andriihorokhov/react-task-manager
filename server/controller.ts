@@ -67,6 +67,12 @@ const loginUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
 });
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.COOKIE_SECURE !== 'false',
+  maxAge: 3600000,
+  sameSite: 'lax' as const,
+};
 
 const getMe = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -86,12 +92,7 @@ const postDemo = async (req: Request, res: Response) => {
     process.env.JWT_SECRET as string,
     { expiresIn: '1h' },
   );
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure: true,
-    maxAge: 3600000,
-    sameSite: 'lax',
-  });
+  res.cookie('token', token, cookieOptions);
   res.status(200).json({ message: 'Demo data created successfully' });
 };
 const getProjects = async (req: Request, res: Response) => {
@@ -435,16 +436,11 @@ const loginUser = async (req: Request, res: Response) => {
     process.env.JWT_SECRET as string,
     { expiresIn: '1h' },
   );
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure: true,
-    maxAge: 3600000,
-    sameSite: 'lax',
-  });
+  res.cookie('token', token, cookieOptions);
   res.status(200).json();
 };
 const logoutUser = async (req: Request, res: Response) => {
-  res.clearCookie('token', { httpOnly: true, secure: true, sameSite: 'lax' });
+  res.clearCookie('token', cookieOptions);
   res.status(200).json({ message: 'User logged out successfully' });
 };
 export {
