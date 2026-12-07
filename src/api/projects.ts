@@ -24,4 +24,45 @@ const getProject = async (id: string) => {
   throwIfNotOk(response, 'Failed to fetch project');
   return (await response.json()) as Project;
 };
-export { getProjects, getProject };
+
+const createProject = async (name: string, description: string) => {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name, description }),
+  });
+  throwIfNotOk(response, 'Failed to create project');
+  return (await response.json()) as Pick<
+    Project,
+    'id' | 'name' | 'description'
+  >;
+};
+
+const updateProject = async (id: string, name: string, description: string) => {
+  const response = await fetch(`${API_URL}/${id}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name, description }),
+  });
+  throwIfNotOk(response, 'Failed to update project');
+  return (await response.json()) as Pick<
+    Project,
+    'id' | 'name' | 'description'
+  >;
+};
+
+const deleteProject = async (id: string) => {
+  const response = await fetch(`${API_URL}/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  throwIfNotOk(response, 'Failed to delete project');
+};
+
+export { getProjects, getProject, createProject, updateProject, deleteProject };

@@ -41,6 +41,16 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         >
           Tasks
         </Link>
+        <Link
+          href="/projects"
+          className={
+            pathname === '/projects' || pathname.startsWith('/projects/')
+              ? 'text-stone-900'
+              : 'text-stone-500'
+          }
+        >
+          Projects
+        </Link>
         <button
           onClick={() => {
             fetch(`${process.env.NEXT_PUBLIC_API_URL}/logout`, {
