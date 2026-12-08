@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Button from '../../../components/Button';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -36,37 +37,46 @@ const Register = () => {
     }
   };
   return (
-    <div>
-      <h1>Register</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Register</h1>
+      <form onSubmit={handleSubmit} className="card flex flex-col gap-3 p-5">
         <input
           type="text"
           placeholder="Name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="border border-gray-300 rounded-md p-2"
+          className="field"
         />
         <input
           type="email"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="border border-gray-300 rounded-md p-2"
+          className="field"
         />
         <input
           type="password"
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="border border-gray-300 rounded-md p-2"
+          className="field"
         />
-        <button type="submit" className="bg-blue-500 text-white rounded-md p-2">
+        <Button variant="primary" type="submit">
           Register
-        </button>
+        </Button>
+        {loading && <p className="text-sm text-muted">Loading...</p>}
+        {error && <p className="text-sm text-danger">Error: {error}</p>}
       </form>
-      {error && <div>Error: {error}</div>}
-      {loading && <div>Loading...</div>}
-      <button onClick={() => router.push('/login')}>Login</button>
+      <p className="text-center text-sm text-muted">
+        Have an account?{' '}
+        <button
+          type="button"
+          className="cursor-pointer text-accent-text hover:underline"
+          onClick={() => router.push('/login')}
+        >
+          Login
+        </button>
+      </p>
     </div>
   );
 };

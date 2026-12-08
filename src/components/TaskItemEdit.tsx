@@ -22,21 +22,21 @@ export default function TaskItemEdit({
     <>
       {isEditMode ? (
         <input
-          className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          className="field"
           type="text"
           value={editedTitle}
           onChange={(e) => setEditedTitle(e.target.value)}
         />
       ) : (
         <span
-          className={`relative block w-fit ${task.completed ? 'text-stone-400 ' : ''}`}
+          className={`relative block w-fit ${task.completed ? 'text-faint' : ''}`}
         >
           {task.name}
           <motion.span
             initial={{ opacity: 0, width: 0 }}
             animate={{ opacity: 1, width: task.completed ? '100%' : 0 }}
             transition={{ duration: 0.2 }}
-            className="absolute left-0 top-1/2 h-0.5 bg-stone-400"
+            className="absolute left-0 top-1/2 h-0.5 bg-faint"
           />
         </span>
       )}

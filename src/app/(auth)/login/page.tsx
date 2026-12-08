@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Button from '../../../components/Button';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,38 +57,53 @@ const Login = () => {
     router.push('/');
   };
   return (
-    <div>
-      <div>
-        <p>Welcome to the Task Manager</p>
-        <button onClick={handleDemo}>Try the demo</button>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Welcome to the Task Manager
+        </h1>
+        <p className="text-sm text-muted">Sign in or look around first.</p>
       </div>
-      {loading && <div>Loading...</div>}
-      {error && <div>Error: {error}</div>}
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-2 max-w-md mx-auto"
-      >
+      <div className="card flex flex-col gap-3 p-5">
+        <p className="text-sm text-muted">
+          No account yet? Get a copy with sample projects.
+        </p>
+        <Button
+          variant="secondary"
+          type="button"
+          className="normal-case"
+          onClick={handleDemo}
+        >
+          Try the demo
+        </Button>
+      </div>
+      <form onSubmit={handleSubmit} className="card flex flex-col gap-3 p-5">
         <input
           type="email"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="border border-gray-300 rounded-md p-2"
+          className="field"
         />
         <input
           type="password"
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="border border-gray-300 rounded-md p-2"
+          className="field"
         />
-        <button type="submit" className="bg-blue-500 text-white rounded-md p-2">
+        <Button variant="primary" type="submit">
           Login
-        </button>
+        </Button>
+        {loading && <p className="text-sm text-muted">Loading...</p>}
+        {error && <p className="text-sm text-danger">Error: {error}</p>}
       </form>
-      <div>
-        <Link href="/register">Register</Link>
-      </div>
+      <p className="text-center text-sm text-muted">
+        No account?{' '}
+        <Link className="text-accent-text hover:underline" href="/register">
+          Register
+        </Link>
+      </p>
     </div>
   );
 };

@@ -11,7 +11,7 @@ export default function ProjectsList() {
   if (error) return <div>Error: {error.message}</div>;
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Projects</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
       <ProjectForm
         createProject={createProject}
         creatingProject={creatingProject}
@@ -19,8 +19,13 @@ export default function ProjectsList() {
       />
       <ul className="flex flex-col gap-2">
         {data?.map((project) => (
-          <li key={project.id} className="text-lg">
-            <Link href={`/projects/${project.id}`}>{project.name}</Link>
+          <li key={project.id}>
+            <Link
+              href={`/projects/${project.id}`}
+              className="card block px-4 py-3 font-medium transition-colors duration-150 hover:border-line-strong hover:bg-raised"
+            >
+              {project.name}
+            </Link>
           </li>
         ))}
       </ul>

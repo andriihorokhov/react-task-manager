@@ -57,20 +57,20 @@ export default function TaskDetailFields({
       {isEditMode ? (
         <>
           <input
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             type="text"
             value={editedName}
             onChange={(e) => setEditedName(e.target.value)}
           />
           <textarea
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             value={editedDescription}
             onChange={(e) => setEditedDescription(e.target.value)}
             rows={3}
             placeholder="Description"
           />
           <select
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             value={editedPriority}
             onChange={(e) => setEditedPriority(e.target.value as Priority)}
           >
@@ -81,7 +81,7 @@ export default function TaskDetailFields({
             ))}
           </select>
           <input
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             type="date"
             value={editedDeadline}
             onChange={(e) => setEditedDeadline(e.target.value)}
@@ -96,14 +96,14 @@ export default function TaskDetailFields({
         </>
       ) : (
         <>
-          <h1 className="text-2xl font-bold">{task.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{task.name}</h1>
           {task.description ? (
-            <p className="text-stone-600">{task.description}</p>
+            <p className="text-muted">{task.description}</p>
           ) : null}
-          <p className="text-sm text-stone-500 capitalize">
+          <p className="text-sm text-muted capitalize">
             Priority: {task.priority}
           </p>
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-muted">
             Deadline: {task.deadline ?? 'None'}
           </p>
         </>
@@ -144,7 +144,7 @@ export default function TaskDetailFields({
         )}
       </div>
       {updatingTaskError && (
-        <p className="text-sm text-red-700">Error: {updatingTaskError}</p>
+        <p className="text-sm text-danger">Error: {updatingTaskError}</p>
       )}
     </div>
   );

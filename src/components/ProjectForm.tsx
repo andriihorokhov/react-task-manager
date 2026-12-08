@@ -24,16 +24,16 @@ export default function ProjectForm({
 
   return (
     <>
-      <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
+      <form className="card flex flex-col gap-3 p-4" onSubmit={handleSubmit}>
         <input
-          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          className="field"
           type="text"
           name="name"
           placeholder="Project name"
           required
         />
         <textarea
-          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          className="field"
           name="description"
           placeholder="Description"
           rows={3}
@@ -46,7 +46,7 @@ export default function ProjectForm({
         />
       </form>
       {creatingProjectError && (
-        <div className="text-sm text-red-700">
+        <div className="text-sm text-danger">
           <p>Error: {creatingProjectError}</p>
         </div>
       )}

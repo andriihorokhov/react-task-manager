@@ -17,17 +17,17 @@ function Button({
 }) {
   const variants = {
     primary:
-      'cursor-pointer rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50',
+      'cursor-pointer rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
     secondary:
-      'cursor-pointer rounded-full border border-stone-300 bg-white px-3 py-1 text-sm capitalize text-stone-700 transition-colors duration-150 hover:bg-stone-100',
+      'cursor-pointer rounded-full border border-line-strong bg-surface px-3 py-1 text-sm capitalize text-muted transition-colors duration-150 hover:bg-raised hover:text-fg',
     tertiary:
-      'cursor-pointer rounded-md border border-stone-300 bg-white px-2.5 py-1 text-sm text-stone-700 transition-colors duration-150 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50',
+      'cursor-pointer rounded-md border border-line-strong bg-surface px-2.5 py-1 text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-50',
     danger:
-      'cursor-pointer rounded-md border border-red-200 bg-white px-2.5 py-1 text-sm text-red-700 transition-colors duration-150 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50',
+      'cursor-pointer rounded-md border border-danger-line px-2.5 py-1 text-sm text-danger transition-colors duration-150 hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-50',
   };
 
   const pressed =
-    'cursor-pointer rounded-full bg-stone-900 px-3 py-1 text-sm capitalize text-white transition-colors duration-150 hover:bg-stone-700';
+    'cursor-pointer rounded-full border border-accent bg-accent-soft px-3 py-1 text-sm capitalize text-accent-text transition-colors duration-150 hover:bg-accent/20';
 
   return (
     <button

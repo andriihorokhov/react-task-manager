@@ -172,10 +172,10 @@ export default function TaskDetail() {
         </Button>
       </div>
       {deletingTaskError && (
-        <p className="text-sm text-red-700">Error: {deletingTaskError}</p>
+        <p className="text-sm text-danger">Error: {deletingTaskError}</p>
       )}
       {toggleCompleteTaskError && (
-        <p className="text-sm text-red-700">Error: {toggleCompleteTaskError}</p>
+        <p className="text-sm text-danger">Error: {toggleCompleteTaskError}</p>
       )}
       <Button
         variant="primary"
@@ -187,11 +187,18 @@ export default function TaskDetail() {
       >
         {breakingTask ? 'Breaking...' : 'Break into subtasks'}
       </Button>
-      <ul>
+      <ul
+        className={
+          task.subtasks.length > 0
+            ? 'card flex flex-col divide-y divide-line px-4'
+            : undefined
+        }
+      >
         {task.subtasks.map((subtask) => (
-          <li key={subtask.id}>
-            <label>
+          <li key={subtask.id} className="py-3">
+            <label className="flex cursor-pointer items-center gap-3">
               <input
+                className="accent-accent size-4"
                 type="checkbox"
                 checked={subtask.completed}
                 onChange={(event) =>
@@ -203,7 +210,9 @@ export default function TaskDetail() {
           </li>
         ))}
       </ul>
-      {subtaskError && <div>Error: {subtaskError}</div>}
+      {subtaskError && (
+        <div className="text-sm text-danger">Error: {subtaskError}</div>
+      )}
     </div>
   );
 }

@@ -43,14 +43,14 @@ function TaskList({
 }) {
   if (loading) {
     return (
-      <div className="text-sm text-stone-500">
+      <div className="text-sm text-muted">
         <p>Loading...</p>
       </div>
     );
   }
   if (error) {
     return (
-      <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+      <div className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
         <p>Error: {error}</p>
       </div>
     );
@@ -58,11 +58,11 @@ function TaskList({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium tracking-wide text-stone-500 uppercase">
+      <h2 className="text-xs font-medium tracking-wider text-faint uppercase">
         Tasks
       </h2>
       {tasks.length === 0 ? (
-        <div className="rounded-xl bg-white px-4 py-6 text-sm text-stone-600 shadow-sm">
+        <div className="card px-4 py-6 text-sm text-muted">
           <p>
             {filter !== 'all' || search.trim() !== ''
               ? 'No tasks found.'
@@ -71,7 +71,7 @@ function TaskList({
         </div>
       ) : (
         <motion.ul
-          className="rounded-xl bg-white px-4 shadow-sm"
+          className="card px-4"
           variants={{
             visible: { transition: { staggerChildren: 0.03 } },
           }}

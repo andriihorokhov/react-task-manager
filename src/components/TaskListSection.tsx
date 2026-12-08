@@ -89,7 +89,7 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
           creatingTaskError={creatingTaskError}
         />
       ) : (
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-muted">
           Create tasks inside a project from the Projects page.
         </p>
       )}

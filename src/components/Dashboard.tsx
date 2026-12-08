@@ -54,9 +54,11 @@ export default function Dashboard() {
   if (overview.projects.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">Hi, {me?.name ?? 'there'}</h1>
-        <p className="text-stone-600">Create your first project</p>
-        <Link className="text-stone-900 underline" href="/projects">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Hi, {me?.name ?? 'there'}
+        </h1>
+        <p className="text-muted">Create your first project</p>
+        <Link className="text-accent-text underline" href="/projects">
           Go to Projects
         </Link>
       </div>
@@ -66,24 +68,26 @@ export default function Dashboard() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-2xl font-bold">Hi, {me?.name ?? 'there'}</h1>
-        <p className="text-sm text-stone-500">Today: {today}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Hi, {me?.name ?? 'there'}
+        </h1>
+        <p className="text-sm text-muted">Today: {today}</p>
       </header>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium tracking-wide text-stone-500 uppercase">
+        <h2 className="text-xs font-medium tracking-wider text-faint uppercase">
           Overdue
         </h2>
         {overview.overdue.length === 0 ? (
-          <p className="text-sm text-stone-600">Nothing overdue.</p>
+          <p className="text-sm text-muted">Nothing overdue.</p>
         ) : (
-          <ul className="flex flex-col gap-2 rounded-xl bg-white px-4 py-3 shadow-sm">
+          <ul className="card flex flex-col divide-y divide-line px-4">
             {overview.overdue.map((task) => (
-              <li key={task.id} className="flex flex-col gap-0.5">
+              <li key={task.id} className="flex flex-col gap-0.5 py-3">
                 <Link className="font-medium" href={`/tasks/${task.id}`}>
                   {task.name}
                 </Link>
-                <span className="text-sm text-stone-500">
+                <span className="text-sm text-muted">
                   {task.projectName} · {task.priority} · {task.deadline}
                 </span>
               </li>
@@ -93,19 +97,19 @@ export default function Dashboard() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium tracking-wide text-stone-500 uppercase">
+        <h2 className="text-xs font-medium tracking-wider text-faint uppercase">
           Next 7 days
         </h2>
         {overview.upcoming.length === 0 ? (
-          <p className="text-sm text-stone-600">No upcoming deadlines.</p>
+          <p className="text-sm text-muted">No upcoming deadlines.</p>
         ) : (
-          <ul className="flex flex-col gap-2 rounded-xl bg-white px-4 py-3 shadow-sm">
+          <ul className="card flex flex-col divide-y divide-line px-4">
             {overview.upcoming.map((task) => (
-              <li key={task.id} className="flex flex-col gap-0.5">
+              <li key={task.id} className="flex flex-col gap-0.5 py-3">
                 <Link className="font-medium" href={`/tasks/${task.id}`}>
                   {task.name}
                 </Link>
-                <span className="text-sm text-stone-500">
+                <span className="text-sm text-muted">
                   {task.projectName} · {task.priority} · {task.deadline}
                 </span>
               </li>
@@ -115,7 +119,7 @@ export default function Dashboard() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium tracking-wide text-stone-500 uppercase">
+        <h2 className="text-xs font-medium tracking-wider text-faint uppercase">
           Projects
         </h2>
         <ul className="grid gap-3">
@@ -123,10 +127,10 @@ export default function Dashboard() {
             <li key={project.id}>
               <Link
                 href={`/projects/${project.id}`}
-                className="block rounded-xl bg-white px-4 py-3 shadow-sm"
+                className="card block px-4 py-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised"
               >
                 <div className="font-medium">{project.name}</div>
-                <p className="text-sm text-stone-500">
+                <p className="text-sm text-muted">
                   {project.completedTasks}/{project.totalTasks} done
                   {project.overdueCount > 0
                     ? ` · ${project.overdueCount} overdue`

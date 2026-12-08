@@ -34,13 +34,13 @@ export default function ProjectItem({
       {isEditMode ? (
         <div className="flex flex-col gap-2">
           <input
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             type="text"
             value={editedName}
             onChange={(e) => setEditedName(e.target.value)}
           />
           <textarea
-            className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+            className="field"
             value={editedDescription}
             onChange={(e) => setEditedDescription(e.target.value)}
             rows={3}
@@ -48,9 +48,11 @@ export default function ProjectItem({
         </div>
       ) : (
         <>
-          <h2 className="text-2xl font-bold">{project.name}</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {project.name}
+          </h2>
           {project.description ? (
-            <p className="text-stone-600">{project.description}</p>
+            <p className="text-muted">{project.description}</p>
           ) : null}
         </>
       )}
@@ -101,7 +103,7 @@ export default function ProjectItem({
         {!isEditMode &&
           (isDeleteConfirm ? (
             <>
-              <p className="w-full text-sm text-stone-600">
+              <p className="w-full text-sm text-muted">
                 Delete this project and all of its tasks?
               </p>
               <Button
@@ -133,10 +135,10 @@ export default function ProjectItem({
       </div>
 
       {updatingProjectError && (
-        <p className="text-sm text-red-700">Error: {updatingProjectError}</p>
+        <p className="text-sm text-danger">Error: {updatingProjectError}</p>
       )}
       {deletingProjectError && (
-        <p className="text-sm text-red-700">Error: {deletingProjectError}</p>
+        <p className="text-sm text-danger">Error: {deletingProjectError}</p>
       )}
     </div>
   );

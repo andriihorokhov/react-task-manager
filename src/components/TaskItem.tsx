@@ -43,7 +43,7 @@ function TaskItem({
       }}
       exit={{ opacity: 0, y: 10 }}
       transition={{ duration: 0.2 }}
-      className="flex flex-col gap-2 border-b border-stone-200 py-3 last:border-b-0"
+      className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0"
       style={{
         display: hidden ? 'none' : undefined,
       }}
@@ -80,21 +80,21 @@ function TaskItem({
         ></Button>
       </div>
       {task.deadline && (
-        <div className="text-sm text-stone-500">Deadline: {task.deadline}</div>
+        <div className="text-sm text-muted">Deadline: {task.deadline}</div>
       )}
 
       {deletingTaskError && deletingId === task.id && (
-        <div className="text-sm text-red-700">
+        <div className="text-sm text-danger">
           <p>Error: {deletingTaskError}</p>
         </div>
       )}
       {editingTaskError && editingId === task.id && (
-        <div className="text-sm text-red-700">
+        <div className="text-sm text-danger">
           <p>Error: {editingTaskError}</p>
         </div>
       )}
       {toggleCompleteTaskError && toggleCompleteId === task.id && (
-        <div className="text-sm text-red-700">
+        <div className="text-sm text-danger">
           <p>Error: {toggleCompleteTaskError}</p>
         </div>
       )}

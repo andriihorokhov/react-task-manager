@@ -23,47 +23,68 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     void fetchMe();
   }, [router]);
 
+  const navLinkClass = (active: boolean) =>
+    `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+      active ? 'bg-raised text-fg' : 'text-muted hover:bg-surface hover:text-fg'
+    }`;
+
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 invert">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
-        <Link
-          href="/"
-          className={pathname === '/' ? 'text-stone-900' : 'text-stone-500'}
+    <div className="min-h-screen bg-canvas text-fg">
+      <header className="sticky top-0 z-10 border-b border-line bg-canvas/80 backdrop-blur">
+        <nav
+          aria-label="Main"
+          className="mx-auto flex w-full max-w-2xl items-center gap-1 px-4 py-3"
         >
-          Home
-        </Link>
-        <Link
-          href="/tasks"
-          className={
-            pathname === '/tasks' ? 'text-stone-900' : 'text-stone-500'
-          }
-          prefetch={true}
-        >
-          Tasks
-        </Link>
-        <Link
-          href="/projects"
-          className={
-            pathname === '/projects' || pathname.startsWith('/projects/')
-              ? 'text-stone-900'
-              : 'text-stone-500'
-          }
-        >
-          Projects
-        </Link>
-        <button
-          onClick={() => {
-            fetch(`${process.env.NEXT_PUBLIC_API_URL}/logout`, {
-              method: 'POST',
-              credentials: 'include',
-            }).then(() => {
-              router.push('/login');
-            });
-          }}
-          className="text-stone-500 hover:text-stone-900 cursor-pointer"
-        >
-          Logout
-        </button>
+          <Link
+            href="/"
+            className="mr-3 text-sm font-semibold tracking-tight text-fg"
+          >
+            Task Manager
+          </Link>
+          <Link
+            href="/"
+            className={navLinkClass(pathname === '/')}
+            aria-current={pathname === '/' ? 'page' : undefined}
+          >
+            Home
+          </Link>
+          <Link
+            href="/tasks"
+            className={navLinkClass(pathname === '/tasks')}
+            aria-current={pathname === '/tasks' ? 'page' : undefined}
+            prefetch={true}
+          >
+            Tasks
+          </Link>
+          <Link
+            href="/projects"
+            className={navLinkClass(
+              pathname === '/projects' || pathname.startsWith('/projects/'),
+            )}
+            aria-current={
+              pathname === '/projects' || pathname.startsWith('/projects/')
+                ? 'page'
+                : undefined
+            }
+          >
+            Projects
+          </Link>
+          <button
+            onClick={() => {
+              fetch(`${process.env.NEXT_PUBLIC_API_URL}/logout`, {
+                method: 'POST',
+                credentials: 'include',
+              }).then(() => {
+                router.push('/login');
+              });
+            }}
+            className="ml-auto cursor-pointer rounded-lg px-3 py-1.5 text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-fg"
+          >
+            Logout
+          </button>
+        </nav>
+      </header>
+      <main className="mx-auto w-full max-w-2xl px-4 py-8">
         {!isLoading && (
           <AnimatePresence mode="wait">
             <motion.div
@@ -78,7 +99,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </motion.div>
           </AnimatePresence>
         )}
-      </div>
+      </main>
     </div>
   );
 }
