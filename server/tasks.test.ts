@@ -871,6 +871,181 @@ describe('Tasks API', () => {
       server.close();
     }
   });
+  it('treats a task due today as not overdue on the overview', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('overview-today@test.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'overview-today@test.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const project = await createProject(user.id);
+    const task = await createTask(user.id, project.id);
+    await prisma.task.update({
+      where: { id: task.id },
+      data: { deadline: new Date('2026-06-15') },
+    });
+    try {
+      const loginResponse = await loginUser('overview-today@test.com', server);
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/overview?today=2026-06-15`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const body = (await response.json()) as {
+        overdue: { id: string }[];
+      };
+      assert.equal(response.status, 200);
+      assert.equal(body.overdue.length, 0);
+    } finally {
+      await deleteProjectAndUser(project.id, user.id);
+      server.close();
+    }
+  });
+  it('includes yesterday on the overview overdue list', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('overview-overdue@test.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'overview-overdue@test.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const project = await createProject(user.id);
+    const task = await createTask(user.id, project.id);
+    await prisma.task.update({
+      where: { id: task.id },
+      data: { deadline: new Date('2026-06-14') },
+    });
+    try {
+      const loginResponse = await loginUser(
+        'overview-overdue@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/overview?today=2026-06-15`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const body = (await response.json()) as {
+        overdue: { id: string }[];
+      };
+      assert.equal(response.status, 200);
+      assert.equal(body.overdue.length, 1);
+      assert.equal(body.overdue[0]?.id, task.id.toString());
+    } finally {
+      await deleteProjectAndUser(project.id, user.id);
+      server.close();
+    }
+  });
+  it('counts completed tasks only in project progress on the overview', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('overview-progress@test.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'overview-progress@test.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const project = await createProject(user.id);
+    const overdueTask = await createTask(user.id, project.id);
+    const completedTask = await createTask(user.id, project.id);
+    await prisma.task.update({
+      where: { id: overdueTask.id },
+      data: { deadline: new Date('2026-06-14') },
+    });
+    await prisma.task.update({
+      where: { id: completedTask.id },
+      data: { published: true, deadline: new Date('2026-06-14') },
+    });
+    try {
+      const loginResponse = await loginUser(
+        'overview-progress@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/overview?today=2026-06-15`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const body = (await response.json()) as {
+        overdue: unknown[];
+        projects: {
+          completedTasks: number;
+          totalTasks: number;
+          overdueCount: number;
+        }[];
+      };
+      assert.equal(response.status, 200);
+      assert.equal(body.overdue.length, 1);
+      assert.equal(body.projects[0]?.completedTasks, 1);
+      assert.equal(body.projects[0]?.totalTasks, 2);
+      assert.equal(body.projects[0]?.overdueCount, 1);
+    } finally {
+      await deleteProjectAndUser(project.id, user.id);
+      server.close();
+    }
+  });
+  it('shows no other account tasks on the overview', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const owner = await createUser('overview-owner@test.com');
+    const project = await createProject(owner.id);
+    const task = await createTask(owner.id, project.id);
+    await prisma.task.update({
+      where: { id: task.id },
+      data: { deadline: new Date('2026-06-14') },
+    });
+    await registerUser('overview-stranger@test.com', server);
+    try {
+      const loginResponse = await loginUser(
+        'overview-stranger@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/overview?today=2026-06-15`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const body = (await response.json()) as {
+        overdue: unknown[];
+        projects: unknown[];
+      };
+      assert.equal(response.status, 200);
+      assert.equal(body.overdue.length, 0);
+      assert.equal(body.projects.length, 0);
+    } finally {
+      await deleteProjectAndUser(project.id, owner.id);
+      await prisma.user.delete({
+        where: { email: 'overview-stranger@test.com' },
+      });
+      server.close();
+    }
+  });
   it('should clear the deadline when null is sent', async () => {
     const server = app.default.listen(0);
     const address = server.address() as AddressInfo;

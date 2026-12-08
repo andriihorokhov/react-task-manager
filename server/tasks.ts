@@ -448,6 +448,83 @@ const loginUserPrisma = async (email: string) => {
   }
   return user;
 };
+const parseOverviewDay = (today: string) => new Date(`${today}T00:00:00.000Z`);
+
+const getOverviewPrisma = async (userId: number, today: string) => {
+  const todayDate = parseOverviewDay(today);
+  const withinSevenDays = new Date(todayDate);
+  withinSevenDays.setUTCDate(withinSevenDays.getUTCDate() + 7);
+
+  const overdueTasks = await prisma.task.findMany({
+    where: {
+      authorId: userId,
+      published: false,
+      deadline: { lt: todayDate },
+    },
+    orderBy: [{ deadline: 'asc' }],
+    take: 5,
+    select: {
+      id: true,
+      name: true,
+      priority: true,
+      deadline: true,
+      project: { select: { id: true, name: true } },
+    },
+  });
+
+  const upcomingTasks = await prisma.task.findMany({
+    where: {
+      authorId: userId,
+      published: false,
+      deadline: { gt: todayDate, lte: withinSevenDays },
+    },
+    orderBy: [{ deadline: 'asc' }, { priority: 'desc' }],
+    take: 5,
+    select: {
+      id: true,
+      name: true,
+      priority: true,
+      deadline: true,
+      project: { select: { id: true, name: true } },
+    },
+  });
+
+  const projects = await prisma.project.findMany({
+    where: { authorId: userId },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      tasks: {
+        select: {
+          published: true,
+          deadline: true,
+        },
+      },
+    },
+  });
+
+  const projectSummaries = projects.map((project) => {
+    const totalTasks = project.tasks.length;
+    const completedTasks = project.tasks.filter(
+      (task) => task.published,
+    ).length;
+    const overdueCount = project.tasks.filter(
+      (task) =>
+        !task.published && task.deadline !== null && task.deadline < todayDate,
+    ).length;
+    return {
+      id: project.id,
+      name: project.name,
+      totalTasks,
+      completedTasks,
+      overdueCount,
+    };
+  });
+
+  return { overdueTasks, upcomingTasks, projects: projectSummaries };
+};
+
 const postDemoPrisma = async () => {
   await prisma.user.deleteMany({
     where: {
@@ -513,5 +590,6 @@ export {
   updateProjectPrisma,
   deleteProjectPrisma,
   getMePrisma,
+  getOverviewPrisma,
   postDemoPrisma,
 };

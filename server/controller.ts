@@ -21,6 +21,7 @@ import {
   registerUserPrisma,
   loginUserPrisma,
   getMePrisma,
+  getOverviewPrisma,
   postDemoPrisma,
 } from './tasks.ts';
 import { enqueueSubtasksJob } from './worker.ts';
@@ -74,6 +75,44 @@ const cookieOptions = {
   secure: process.env.COOKIE_SECURE !== 'false',
   maxAge: 3600000,
   sameSite: 'lax' as const,
+};
+
+const overviewQuerySchema = z.object({
+  today: z.iso.date(),
+});
+
+const getOverview = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const { today } = overviewQuerySchema.parse(req.query);
+  const overview = await getOverviewPrisma(user.userId, today);
+  res.status(200).json({
+    overdue: overview.overdueTasks.map((task) => ({
+      id: task.id.toString(),
+      name: task.name,
+      priority: task.priority,
+      deadline: formatDeadline(task.deadline),
+      projectId: task.project.id.toString(),
+      projectName: task.project.name,
+    })),
+    upcoming: overview.upcomingTasks.map((task) => ({
+      id: task.id.toString(),
+      name: task.name,
+      priority: task.priority,
+      deadline: formatDeadline(task.deadline),
+      projectId: task.project.id.toString(),
+      projectName: task.project.name,
+    })),
+    projects: overview.projects.map((project) => ({
+      id: project.id.toString(),
+      name: project.name,
+      totalTasks: project.totalTasks,
+      completedTasks: project.completedTasks,
+      overdueCount: project.overdueCount,
+    })),
+  });
 };
 
 const getMe = async (req: Request, res: Response) => {
@@ -477,5 +516,6 @@ export {
   updateProject,
   deleteProject,
   getMe,
+  getOverview,
   postDemo,
 };

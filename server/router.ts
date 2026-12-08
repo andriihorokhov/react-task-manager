@@ -18,6 +18,7 @@ import {
   updateProject,
   deleteProject,
   getMe,
+  getOverview,
   postDemo,
 } from './controller.ts';
 import {
@@ -29,6 +30,7 @@ import {
 import type { ErrorRequestHandler } from 'express';
 const router = Router();
 router.get('/me', getTokenMiddleware, getMe);
+router.get('/overview', getTokenMiddleware, getOverview);
 router.post('/demo', demoRateLimitMiddleware, postDemo);
 router.get('/projects', getTokenMiddleware, getProjects);
 router.post('/projects', getTokenMiddleware, createProject);
