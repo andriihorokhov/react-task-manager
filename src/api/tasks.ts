@@ -1,4 +1,9 @@
-import { Task, TaskWithSubtasks } from '../types';
+import {
+  CreateTaskInput,
+  Task,
+  TaskUpdateInput,
+  TaskWithSubtasks,
+} from '../types';
 const API_URL: string = `${process.env.NEXT_PUBLIC_API_URL}/tasks`;
 
 function throwIfNotOk(response: Response, message: string) {
@@ -25,37 +30,62 @@ const getTask = async (id: string) => {
 const getTasks = async (
   filter: 'active' | 'completed' | 'all' = 'all',
   search?: string,
+  projectId?: string,
 ) => {
-  const response = await fetch(
-    API_URL +
-      `?status=${filter}${search && search.trim() !== '' ? `&search=${encodeURIComponent(search.trim())}` : ''}`,
-    {
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+  const params = new URLSearchParams({ status: filter });
+  if (search && search.trim() !== '') {
+    params.set('search', search.trim());
+  }
+  if (projectId) {
+    params.set('projectId', projectId);
+  }
+  const response = await fetch(`${API_URL}?${params.toString()}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
     },
-  );
+  });
 
   throwIfNotOk(response, 'Failed to fetch tasks');
   return (await response.json()) as Task[];
 };
 
-const createTaskRequest = async (title: string) => {
+const buildCreateBody = (input: CreateTaskInput) => {
+  const body: Record<string, unknown> = {
+    title: input.title,
+    completed: false,
+  };
+  if (input.description !== undefined) {
+    body.description = input.description;
+  }
+  if (input.priority !== undefined) {
+    body.priority = input.priority;
+  }
+  if (input.deadline !== undefined) {
+    body.deadline = input.deadline;
+  }
+  return body;
+};
+
+const createTaskRequest = async (input: CreateTaskInput | string) => {
+  const payload = typeof input === 'string' ? { title: input } : input;
   const response = await fetch(API_URL, {
     method: 'POST',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ title: title, completed: false }),
+    body: JSON.stringify(buildCreateBody(payload)),
   });
   throwIfNotOk(response, 'Failed to create task');
 
   return (await response.json()) as Task;
 };
 
-const createProjectTaskRequest = async (title: string, projectId: string) => {
+const createProjectTaskRequest = async (
+  input: CreateTaskInput,
+  projectId: string,
+) => {
   const response = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/projects/${projectId}/tasks`,
     {
@@ -64,7 +94,7 @@ const createProjectTaskRequest = async (title: string, projectId: string) => {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ title: title, completed: false }),
+      body: JSON.stringify(buildCreateBody(input)),
     },
   );
   throwIfNotOk(response, 'Failed to create task');
@@ -72,17 +102,37 @@ const createProjectTaskRequest = async (title: string, projectId: string) => {
   return (await response.json()) as Task;
 };
 
-const updateTaskTitle = async (id: string, title: string) => {
+const updateTaskRequest = async (id: string, input: TaskUpdateInput) => {
+  const body: Record<string, unknown> = {};
+  if (input.title !== undefined) {
+    body.title = input.title;
+  }
+  if (input.description !== undefined) {
+    body.description = input.description;
+  }
+  if (input.priority !== undefined) {
+    body.priority = input.priority;
+  }
+  if (input.deadline !== undefined) {
+    body.deadline = input.deadline;
+  }
+  if (input.completed !== undefined) {
+    body.completed = input.completed;
+  }
   const response = await fetch(`${API_URL}/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(body),
   });
   throwIfNotOk(response, 'Failed to edit task');
   return (await response.json()) as Task;
+};
+
+const updateTaskTitle = async (id: string, title: string) => {
+  return updateTaskRequest(id, { title });
 };
 
 const updateTaskCompleted = async (id: string, completed: boolean) => {
@@ -183,6 +233,7 @@ export {
   getTasks,
   createTaskRequest,
   createProjectTaskRequest,
+  updateTaskRequest,
   updateTaskTitle,
   updateTaskCompleted,
   updateSubtaskCompleted,

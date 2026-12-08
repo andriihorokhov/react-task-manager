@@ -99,7 +99,9 @@ const getTaskPrisma = async (userId: number, taskId: number) => {
     select: {
       id: true,
       name: true,
+      description: true,
       published: true,
+      priority: true,
       deadline: true,
       subtasks: {
         orderBy: { id: 'asc' },
@@ -236,6 +238,7 @@ const getTasksPrisma = async (
   userId?: number,
   published: 'all' | 'active' | 'completed' = 'all',
   search?: string,
+  projectId?: number,
 ) => {
   if (!userId) {
     return [];
@@ -243,6 +246,7 @@ const getTasksPrisma = async (
   const tasks = await prisma.task.findMany({
     where: {
       authorId: userId,
+      ...(projectId !== undefined ? { projectId } : {}),
       published:
         published === 'all' ? undefined : published === 'active' ? false : true,
       name: search ? { contains: search, mode: 'insensitive' } : undefined,
@@ -264,6 +268,7 @@ const getTasksPrisma = async (
 const createTaskForUserPrisma = async (
   userId: number,
   title: string,
+  description?: string,
   priority?: Priority,
   deadline?: Date | null,
 ) => {
@@ -274,12 +279,20 @@ const createTaskForUserPrisma = async (
   if (!project?.id) {
     return null;
   }
-  return createTaskPrisma(userId, title, project.id, priority, deadline);
+  return createTaskPrisma(
+    userId,
+    title,
+    project.id,
+    description,
+    priority,
+    deadline,
+  );
 };
 const createTaskPrisma = async (
   userId: number,
   title: string,
   projectId: number,
+  description?: string,
   priority?: Priority,
   deadline?: Date | null,
 ) => {
@@ -301,13 +314,14 @@ const createTaskPrisma = async (
       published: false,
       projectId: project.id,
       authorId: userId,
-      description: '',
+      description: description ?? '',
       priority: priority,
       deadline: deadline,
     },
     select: {
       id: true,
       name: true,
+      description: true,
       published: true,
       projectId: true,
       authorId: true,
@@ -322,6 +336,7 @@ const updateTaskPrisma = async (
   taskId: number,
   title?: string,
   published?: boolean,
+  description?: string,
   priority?: Priority,
   deadline?: Date | null,
 ) => {
@@ -333,6 +348,7 @@ const updateTaskPrisma = async (
     select: {
       id: true,
       name: true,
+      description: true,
       published: true,
       priority: true,
       deadline: true,
@@ -346,12 +362,14 @@ const updateTaskPrisma = async (
     data: {
       name: title ?? task.name,
       published: published ?? task.published,
+      description: description === undefined ? task.description : description,
       priority: priority ?? task.priority,
       deadline: deadline === undefined ? task.deadline : deadline,
     },
     select: {
       id: true,
       name: true,
+      description: true,
       published: true,
       priority: true,
       deadline: true,

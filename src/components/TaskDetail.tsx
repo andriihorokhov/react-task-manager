@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
-import TaskItem from './TaskItem';
+import TaskDetailFields from './TaskDetailFields';
 import {
   createSubtasksRequest,
   pollJob,
@@ -10,9 +10,10 @@ import {
   getTask,
   updateSubtaskCompleted,
   updateTaskCompleted,
-  updateTaskTitle,
+  updateTaskRequest,
 } from '../api/tasks';
 import Button from './Button';
+import type { TaskUpdateInput } from '../types';
 
 export default function TaskDetail() {
   const params = useParams();
@@ -27,19 +28,18 @@ export default function TaskDetail() {
     queryFn: () => getTask(id),
   });
 
-  const [editingTask, setEditingTask] = useState(false);
-  const [editingTaskError, setEditingTaskError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [updatingTask, setUpdatingTask] = useState(false);
+  const [updatingTaskError, setUpdatingTaskError] = useState<string | null>(
+    null,
+  );
   const [toggleCompleteLoading, setToggleCompleteLoading] = useState(false);
   const [toggleCompleteTaskError, setToggleCompleteTaskError] = useState<
     string | null
   >(null);
-  const [toggleCompleteId, setToggleCompleteId] = useState<string | null>(null);
   const [deletingTask, setDeletingTask] = useState(false);
   const [deletingTaskError, setDeletingTaskError] = useState<string | null>(
     null,
   );
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [subtaskError, setSubtaskError] = useState<string | null>(null);
   const [breakingTask, setBreakingTask] = useState(false);
 
@@ -76,36 +76,31 @@ export default function TaskDetail() {
     }
   };
 
-  const editTask = async (taskId: string, title: string) => {
-    if (title.trim() === '') return false;
+  const updateTask = async (input: TaskUpdateInput) => {
     try {
-      setEditingTask(true);
-      setEditingTaskError(null);
-      setEditingId(taskId);
-      await updateTaskTitle(taskId, title);
+      setUpdatingTask(true);
+      setUpdatingTaskError(null);
+      await updateTaskRequest(id, input);
       await queryClient.invalidateQueries({ queryKey: ['task', id] });
-      setEditingTask(false);
-      setEditingId(null);
+      setUpdatingTask(false);
       return true;
     } catch (editError) {
-      setEditingTaskError(
+      setUpdatingTaskError(
         editError instanceof Error ? editError.message : 'An error occurred',
       );
-      setEditingTask(false);
+      setUpdatingTask(false);
       return false;
     }
   };
 
-  const toggleComplete = async (taskId: string) => {
+  const toggleComplete = async () => {
     if (!task) return;
     try {
       setToggleCompleteLoading(true);
       setToggleCompleteTaskError(null);
-      setToggleCompleteId(taskId);
-      await updateTaskCompleted(taskId, !task.completed);
+      await updateTaskCompleted(task.id, !task.completed);
       await queryClient.invalidateQueries({ queryKey: ['task', id] });
       setToggleCompleteLoading(false);
-      setToggleCompleteId(null);
     } catch (toggleError) {
       setToggleCompleteTaskError(
         toggleError instanceof Error
@@ -116,15 +111,14 @@ export default function TaskDetail() {
     }
   };
 
-  const deleteTask = async (taskId: string) => {
+  const deleteTask = async () => {
+    if (!task) return;
     try {
       setDeletingTask(true);
       setDeletingTaskError(null);
-      setDeletingId(taskId);
-      await deleteTaskRequest(taskId);
+      await deleteTaskRequest(task.id);
       await queryClient.invalidateQueries({ queryKey: ['task', id] });
       setDeletingTask(false);
-      setDeletingId(null);
     } catch (deleteError) {
       setDeletingTaskError(
         deleteError instanceof Error
@@ -148,27 +142,41 @@ export default function TaskDetail() {
   }
 
   return (
-    <div>
-      <TaskItem
-        task={{
-          id: task.id,
-          name: task.name,
-          completed: task.completed,
-          deadline: task.deadline,
-        }}
-        deleteTask={deleteTask}
-        toggleComplete={toggleComplete}
-        editTask={editTask}
-        deletingTask={deletingTask}
-        deletingTaskError={deletingTaskError}
-        deletingId={deletingId}
-        editingTask={editingTask}
-        editingTaskError={editingTaskError}
-        editingId={editingId}
-        toggleCompleteLoading={toggleCompleteLoading}
-        toggleCompleteTaskError={toggleCompleteTaskError}
-        toggleCompleteId={toggleCompleteId}
+    <div className="flex flex-col gap-4">
+      <TaskDetailFields
+        task={task}
+        updateTask={updateTask}
+        updatingTask={updatingTask}
+        updatingTaskError={updatingTaskError}
       />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="danger"
+          type="button"
+          onClick={() => void deleteTask()}
+          disabled={deletingTask}
+        >
+          {deletingTask ? 'Deleting...' : 'Delete'}
+        </Button>
+        <Button
+          variant="tertiary"
+          type="button"
+          onClick={() => void toggleComplete()}
+          disabled={toggleCompleteLoading}
+        >
+          {toggleCompleteLoading
+            ? 'Loading...'
+            : task.completed
+              ? 'Mark incomplete'
+              : 'Mark complete'}
+        </Button>
+      </div>
+      {deletingTaskError && (
+        <p className="text-sm text-red-700">Error: {deletingTaskError}</p>
+      )}
+      {toggleCompleteTaskError && (
+        <p className="text-sm text-red-700">Error: {toggleCompleteTaskError}</p>
+      )}
       <Button
         variant="primary"
         type="button"

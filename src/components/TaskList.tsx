@@ -20,6 +20,7 @@ function TaskList({
   toggleCompleteLoading,
   toggleCompleteTaskError,
   toggleCompleteId,
+  emptyHint,
 }: {
   tasks: Task[];
   deleteTask: (id: string) => void;
@@ -38,6 +39,7 @@ function TaskList({
   toggleCompleteLoading: boolean;
   toggleCompleteTaskError: string | null;
   toggleCompleteId: string | null;
+  emptyHint?: string;
 }) {
   if (loading) {
     return (
@@ -64,7 +66,7 @@ function TaskList({
           <p>
             {filter !== 'all' || search.trim() !== ''
               ? 'No tasks found.'
-              : 'No tasks found. Add a new task to get started.'}
+              : (emptyHint ?? 'No tasks found. Add a new task to get started.')}
           </p>
         </div>
       ) : (

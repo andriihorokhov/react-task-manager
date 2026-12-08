@@ -20,12 +20,29 @@ type Subtask = {
   completed: boolean;
 };
 
+type CreateTaskInput = {
+  title: string;
+  description?: string;
+  priority?: Priority;
+  deadline?: string | null;
+};
+
 type TaskWithSubtasks = {
   id: string;
   name: string;
+  description: string;
   completed: boolean;
+  priority: Priority;
   deadline: string | null;
   subtasks: Subtask[];
+};
+
+type TaskUpdateInput = {
+  title?: string;
+  description?: string;
+  priority?: Priority;
+  deadline?: string | null;
+  completed?: boolean;
 };
 
 type Project = {
@@ -38,4 +55,13 @@ type Project = {
   tasks: Task[];
 };
 
-export type { TaskStatus, Priority, Task, Project, Subtask, TaskWithSubtasks };
+export type {
+  TaskStatus,
+  Priority,
+  Task,
+  Project,
+  Subtask,
+  TaskWithSubtasks,
+  CreateTaskInput,
+  TaskUpdateInput,
+};

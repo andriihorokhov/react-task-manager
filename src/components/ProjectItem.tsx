@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Project } from '../types';
 import Button from './Button';
 
-type ProjectWithTasks = Pick<Project, 'id' | 'name' | 'description' | 'tasks'>;
+type ProjectWithTasks = Pick<Project, 'id' | 'name' | 'description'>;
 
 export default function ProjectItem({
   project,
@@ -28,8 +28,6 @@ export default function ProjectItem({
   const [editedDescription, setEditedDescription] = useState(
     project.description,
   );
-
-  const taskCount = project.tasks.length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,8 +102,7 @@ export default function ProjectItem({
           (isDeleteConfirm ? (
             <>
               <p className="w-full text-sm text-stone-600">
-                Delete this project and its {taskCount}{' '}
-                {taskCount === 1 ? 'task' : 'tasks'}?
+                Delete this project and all of its tasks?
               </p>
               <Button
                 variant="tertiary"
@@ -141,13 +138,6 @@ export default function ProjectItem({
       {deletingProjectError && (
         <p className="text-sm text-red-700">Error: {deletingProjectError}</p>
       )}
-
-      <h3 className="text-lg font-semibold">Tasks</h3>
-      <ul className="flex flex-col gap-1">
-        {project.tasks.map((task) => (
-          <li key={task.id}>{task.name}</li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -1,10 +1,14 @@
+import type { CreateTaskInput, Priority } from '../types';
 import Button from './Button';
+
+const priorities: Priority[] = ['low', 'medium', 'high'];
+
 export default function TaskForm({
   createTask,
   creatingTask,
   creatingTaskError,
 }: {
-  createTask: (title: string) => Promise<boolean>;
+  createTask: (input: CreateTaskInput) => Promise<boolean>;
   creatingTask: boolean;
   creatingTaskError: string | null;
 }) {
@@ -13,20 +17,59 @@ export default function TaskForm({
     const form = e.currentTarget;
     const formData = new FormData(form);
     const title = formData.get('title');
+    const description = formData.get('description');
+    const priority = formData.get('priority');
+    const deadline = formData.get('deadline');
     if (typeof title !== 'string') return;
-    const success = await createTask(title);
+    const input: CreateTaskInput = { title };
+    if (typeof description === 'string' && description.trim() !== '') {
+      input.description = description.trim();
+    }
+    if (
+      typeof priority === 'string' &&
+      (priority === 'low' || priority === 'medium' || priority === 'high')
+    ) {
+      input.priority = priority;
+    }
+    if (typeof deadline === 'string' && deadline.trim() !== '') {
+      input.deadline = deadline;
+    }
+    const success = await createTask(input);
     if (success) {
       form.reset();
     }
   };
   return (
     <>
-      <form className="flex gap-2" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
         <input
-          className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
           type="text"
           name="title"
           placeholder="Add a new task"
+          required
+        />
+        <textarea
+          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          name="description"
+          placeholder="Description"
+          rows={2}
+        />
+        <select
+          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          name="priority"
+          defaultValue="medium"
+        >
+          {priorities.map((priority) => (
+            <option key={priority} value={priority}>
+              {priority}
+            </option>
+          ))}
+        </select>
+        <input
+          className="min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-colors duration-150 focus:border-stone-500"
+          type="date"
+          name="deadline"
         />
         <Button
           children={creatingTask ? 'Creating...' : 'Add'}

@@ -1,19 +1,16 @@
 'use client';
 import { useParams } from 'next/navigation';
 import {
-  useCreateProjectTask,
   useDeleteProject,
   useProject,
   useUpdateProject,
 } from '../hooks/useProjects';
-import TaskForm from './TaskForm';
 import ProjectItem from './ProjectItem';
+import TaskListSection from './TaskListSection';
 export default function ProjectDetail() {
   const params = useParams();
   const id = params.id as string;
   const { data, isLoading, error } = useProject(id);
-  const { createProjectTask, creatingTask, creatingTaskError } =
-    useCreateProjectTask(id);
   const { updateProject, updatingProject, updatingProjectError } =
     useUpdateProject(id);
   const { deleteProject, deletingProject, deletingProjectError } =
@@ -35,11 +32,7 @@ export default function ProjectDetail() {
         deletingProject={deletingProject}
         deletingProjectError={deletingProjectError}
       />
-      <TaskForm
-        createTask={createProjectTask}
-        creatingTask={creatingTask}
-        creatingTaskError={creatingTaskError}
-      />
+      <TaskListSection projectId={id} />
     </>
   );
 }

@@ -2,15 +2,23 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getTasks,
-  createTaskRequest,
+  createProjectTaskRequest,
   updateTaskTitle,
   updateTaskCompleted,
   deleteTaskRequest,
 } from '../api/tasks';
+import type { CreateTaskInput } from '../types';
+
+const taskListQueryKey = (
+  filter: string,
+  search: string | undefined,
+  projectId: string | undefined,
+) => ['tasks', filter, search ?? '', projectId ?? ''] as const;
 
 export function useTasks(
   filter: 'active' | 'completed' | 'all' = 'all',
   search?: string,
+  projectId?: string,
 ) {
   const [creatingTask, setCreatingTask] = useState<boolean>(false);
   const [creatingTaskError, setCreatingTaskError] = useState<string | null>(
@@ -34,31 +42,39 @@ export function useTasks(
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const listKey = taskListQueryKey(filter, search, projectId);
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ['tasks', filter, search],
+    queryKey: listKey,
     queryFn: async () => {
-      return getTasks(filter, search);
+      return getTasks(filter, search, projectId);
     },
   });
 
   const queryClient = useQueryClient();
 
+  const invalidateTaskLists = () => {
+    queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    if (projectId) {
+      queryClient.invalidateQueries({ queryKey: ['projects', projectId] });
+    }
+  };
+
   const createMutation = useMutation({
-    mutationFn: async (title: string) => {
-      return createTaskRequest(title);
+    mutationFn: async (input: CreateTaskInput) => {
+      if (!projectId) {
+        throw new Error('Tasks are created inside a project');
+      }
+      return createProjectTaskRequest(input, projectId);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tasks', filter, search] });
-    },
+    onSuccess: invalidateTaskLists,
   });
 
   const editMutation = useMutation({
     mutationFn: async ({ id, title }: { id: string; title: string }) => {
       return updateTaskTitle(id, title);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tasks', filter, search] });
-    },
+    onSuccess: invalidateTaskLists,
   });
 
   const toggleCompleteMutation = useMutation({
@@ -71,27 +87,27 @@ export function useTasks(
     }) => {
       return updateTaskCompleted(id, completed);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tasks', filter, search] });
-    },
+    onSuccess: invalidateTaskLists,
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       return deleteTaskRequest(id);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tasks', filter, search] });
-    },
+    onSuccess: invalidateTaskLists,
   });
 
-  const createTask = async (title: string): Promise<boolean> => {
-    if (title.trim() === '') return false;
+  const createTask = async (input: CreateTaskInput): Promise<boolean> => {
+    if (!projectId) return false;
+    if (input.title.trim() === '') return false;
 
     try {
       setCreatingTask(true);
       setCreatingTaskError(null);
-      await createMutation.mutateAsync(title);
+      await createMutation.mutateAsync({
+        ...input,
+        title: input.title.trim(),
+      });
       setCreatingTask(false);
       return true;
     } catch (error) {

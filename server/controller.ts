@@ -36,6 +36,7 @@ const toDeadline = (deadline: string | null | undefined) => {
 const createTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).optional(),
   title: z.string(),
+  description: z.string().optional(),
   deadline: z.iso.date().nullable().optional(),
 });
 const updateSubtaskSchema = z.object({
@@ -44,6 +45,7 @@ const updateSubtaskSchema = z.object({
 const updateTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).optional(),
   title: z.string().optional(),
+  description: z.string().optional(),
   completed: z.boolean().optional(),
   deadline: z.iso.date().nullable().optional(),
 });
@@ -199,7 +201,9 @@ const getTask = async (req: Request, res: Response) => {
   res.status(200).json({
     id: task.id.toString(),
     name: task.name,
+    description: task.description,
     completed: task.published,
+    priority: task.priority,
     deadline: formatDeadline(task.deadline),
     subtasks: task.subtasks.map((subtask) => ({
       id: subtask.id.toString(),
@@ -252,10 +256,17 @@ const getTasks = async (req: Request, res: Response) => {
     typeof req.query.search === 'string' && req.query.search.trim() !== ''
       ? req.query.search
       : undefined;
+  const projectId =
+    typeof req.query.projectId === 'string' &&
+    req.query.projectId.trim() !== '' &&
+    !Number.isNaN(Number(req.query.projectId))
+      ? Number(req.query.projectId)
+      : undefined;
   const tasks = await getTasksPrisma(
     user?.userId,
     status,
     search ? search.trim() : undefined,
+    projectId,
   );
 
   const TasksResponse = tasks.map((task) => ({
@@ -276,6 +287,7 @@ const createTaskInFirstProject = async (req: Request, res: Response) => {
   const newTask = await createTaskForUserPrisma(
     user.userId,
     task.title,
+    task.description,
     task.priority,
     toDeadline(task.deadline),
   );
@@ -305,6 +317,7 @@ const createTask = async (req: Request, res: Response) => {
     user?.userId,
     task.title,
     projectId,
+    task.description,
     task.priority,
     toDeadline(task.deadline),
   );
@@ -334,6 +347,7 @@ const updateTask = async (req: Request, res: Response) => {
     parseInt(id as string),
     task.title,
     task.completed,
+    task.description,
     task.priority,
     toDeadline(task.deadline),
   );
@@ -343,6 +357,7 @@ const updateTask = async (req: Request, res: Response) => {
   const TaskResponse = {
     id: updatedTask.id.toString(),
     title: updatedTask.name,
+    description: updatedTask.description,
     completed: updatedTask.published,
     priority: updatedTask.priority,
     deadline: formatDeadline(updatedTask.deadline),

@@ -17,6 +17,7 @@ vi.mock('../api/tasks', () => ({
   updateSubtaskCompleted: vi.fn(),
   updateTaskCompleted: vi.fn(),
   updateTaskTitle: vi.fn(),
+  updateTaskRequest: vi.fn(),
 }));
 
 const mockedGetTask = vi.mocked(getTask);
@@ -40,7 +41,9 @@ describe('TaskDetail', () => {
     mockedGetTask.mockResolvedValue({
       id: 'task-1',
       name: 'Write a report',
+      description: '',
       completed: false,
+      priority: 'medium',
       deadline: null,
       subtasks: [],
     });

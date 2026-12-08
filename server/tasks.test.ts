@@ -135,17 +135,20 @@ describe('Tasks API', () => {
       const cookie = loginResponse.headers
         .get('Set-Cookie')
         ?.split(';')[0] as string;
-      const response = await fetch(`http://127.0.0.1:${address.port}/tasks`, {
-        credentials: 'include',
-        headers: {
-          Cookie: cookie,
-          'Content-Type': 'application/json',
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/projects/${projectId}/tasks`,
+        {
+          credentials: 'include',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          method: 'POST',
+          body: JSON.stringify({
+            title: 'Test Task',
+          }),
         },
-        method: 'POST',
-        body: JSON.stringify({
-          title: 'Test Task',
-        }),
-      });
+      );
       assert.equal(response.status, 201);
     } finally {
       await deleteProjectAndUser(projectId, userId);
@@ -758,6 +761,111 @@ describe('Tasks API', () => {
       const responseData = (await response.json()) as { deadline: string };
       assert.equal(response.status, 200);
       assert.equal(responseData.deadline, '2026-04-15');
+    } finally {
+      await deleteProjectAndUser(project.id, user.id);
+      server.close();
+    }
+  });
+  it('should filter tasks by projectId', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('test@test23-filter.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'test@test23-filter.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const projectA = await createProject(user.id);
+    const projectB = await createProject(user.id);
+    const taskInA = await createTask(user.id, projectA.id);
+    await createTask(user.id, projectB.id);
+    try {
+      const loginResponse = await loginUser('test@test23-filter.com', server);
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/tasks?projectId=${projectA.id}`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const tasks = (await response.json()) as { id: string }[];
+      assert.equal(response.status, 200);
+      assert.equal(tasks.length, 1);
+      assert.equal(tasks[0]?.id, taskInA.id.toString());
+    } finally {
+      await prisma.project.deleteMany({ where: { authorId: user.id } });
+      await prisma.user.delete({ where: { id: user.id } });
+      server.close();
+    }
+  });
+  it('should save the description sent at create and on update', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('test@test23-desc.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'test@test23-desc.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const project = await createProject(user.id);
+    try {
+      const loginResponse = await loginUser('test@test23-desc.com', server);
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const createResponse = await fetch(
+        `http://127.0.0.1:${address.port}/projects/${project.id}/tasks`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: 'With description',
+            description: 'Notes at create',
+          }),
+        },
+      );
+      assert.equal(createResponse.status, 201);
+      const created = (await createResponse.json()) as { id: string };
+      const getResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${created.id}`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const taskBody = (await getResponse.json()) as { description: string };
+      assert.equal(taskBody.description, 'Notes at create');
+      const patchResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${created.id}`,
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ description: 'Updated notes' }),
+        },
+      );
+      assert.equal(patchResponse.status, 200);
+      const getAgain = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${created.id}`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const updatedBody = (await getAgain.json()) as { description: string };
+      assert.equal(updatedBody.description, 'Updated notes');
     } finally {
       await deleteProjectAndUser(project.id, user.id);
       server.close();
