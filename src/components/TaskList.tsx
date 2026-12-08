@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from '../types';
 import TaskItem from './TaskItem';
 import { AnimatePresence, motion } from 'framer-motion';
+import { usePageMotion } from '../lib/pageMotion';
 
 function TaskList({
   tasks,
@@ -21,6 +22,7 @@ function TaskList({
   toggleCompleteTaskError,
   toggleCompleteId,
   emptyHint,
+  showProject,
 }: {
   tasks: Task[];
   deleteTask: (id: string) => void;
@@ -40,7 +42,10 @@ function TaskList({
   toggleCompleteTaskError: string | null;
   toggleCompleteId: string | null;
   emptyHint?: string;
+  showProject?: boolean;
 }) {
+  const { disabled } = usePageMotion();
+
   if (loading) {
     return (
       <div className="text-sm text-muted">
@@ -73,7 +78,9 @@ function TaskList({
         <motion.ul
           className="card px-4"
           variants={{
-            visible: { transition: { staggerChildren: 0.03 } },
+            visible: {
+              transition: disabled ? undefined : { staggerChildren: 0.03 },
+            },
           }}
           initial="hidden"
           animate="visible"
@@ -83,6 +90,7 @@ function TaskList({
               <TaskItem
                 key={task.id}
                 task={task}
+                showProject={showProject}
                 deleteTask={deleteTask}
                 toggleComplete={toggleComplete}
                 editTask={editTask}

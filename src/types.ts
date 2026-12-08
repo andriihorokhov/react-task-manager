@@ -3,7 +3,8 @@ type Priority = 'low' | 'medium' | 'high';
 
 type Task = {
   id: string;
-  projectId: string;
+  projectId?: string;
+  projectName?: string;
   name: string;
   description: string;
   completed: boolean;

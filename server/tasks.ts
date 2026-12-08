@@ -261,6 +261,7 @@ const getTasksPrisma = async (
       authorId: true,
       priority: true,
       deadline: true,
+      project: { select: { id: true, name: true } },
     },
   });
   return tasks;

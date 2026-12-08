@@ -314,6 +314,8 @@ const getTasks = async (req: Request, res: Response) => {
     completed: task.published,
     priority: task.priority,
     deadline: formatDeadline(task.deadline),
+    projectId: task.project.id.toString(),
+    projectName: task.project.name,
   }));
   res.status(200).json(TasksResponse);
 };

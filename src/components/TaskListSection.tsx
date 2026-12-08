@@ -120,6 +120,7 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
         emptyHint={
           projectId ? undefined : 'Pick a project and add a task there.'
         }
+        showProject={isGlobalList}
       />
     </>
   );

@@ -2,10 +2,21 @@ import type { Task } from '../types';
 import TaskItemEdit from './TaskItemEdit';
 import Button from './Button';
 import { motion } from 'framer-motion';
+import { usePageMotion } from '../lib/pageMotion';
 
-type TaskRow = Pick<Task, 'id' | 'name' | 'completed' | 'deadline'>;
+type TaskRow = Pick<
+  Task,
+  | 'id'
+  | 'name'
+  | 'completed'
+  | 'deadline'
+  | 'priority'
+  | 'projectId'
+  | 'projectName'
+>;
 function TaskItem({
   task,
+  showProject,
   deleteTask,
   toggleComplete,
   editTask,
@@ -21,6 +32,7 @@ function TaskItem({
   hidden = false, // default to false if not provided
 }: {
   task: TaskRow;
+  showProject?: boolean;
   deleteTask: (id: string) => void;
   toggleComplete: (id: string) => void;
   editTask: (id: string, title: string) => Promise<boolean>;
@@ -35,14 +47,16 @@ function TaskItem({
   toggleCompleteId: string | null;
   hidden?: boolean;
 }) {
+  const { listItem } = usePageMotion();
+
   return (
     <motion.li
       variants={{
-        hidden: { opacity: 0, y: 10 },
-        visible: { opacity: 1, y: 0 },
+        hidden: listItem.hidden,
+        visible: listItem.visible,
       }}
-      exit={{ opacity: 0, y: 10 }}
-      transition={{ duration: 0.2 }}
+      exit={listItem.exit}
+      transition={listItem.transition}
       className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0"
       style={{
         display: hidden ? 'none' : undefined,
@@ -50,6 +64,7 @@ function TaskItem({
     >
       <TaskItemEdit
         task={task}
+        showProject={showProject}
         editTask={editTask}
         editingTask={editingTask}
         editingId={editingId}
@@ -79,10 +94,6 @@ function TaskItem({
           disabled={toggleCompleteLoading && toggleCompleteId === task.id}
         ></Button>
       </div>
-      {task.deadline && (
-        <div className="text-sm text-muted">Deadline: {task.deadline}</div>
-      )}
-
       {deletingTaskError && deletingId === task.id && (
         <div className="text-sm text-danger">
           <p>Error: {deletingTaskError}</p>
