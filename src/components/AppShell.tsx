@@ -39,18 +39,18 @@ export default function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur md:hidden">
+          <span className="text-sm font-semibold tracking-tight">
+            Task Manager
+          </span>
           <button
             type="button"
-            className="cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-fg"
+            className="ml-auto cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-fg"
             aria-expanded={drawerOpen}
             aria-controls="app-drawer"
             onClick={() => setDrawerOpen(true)}
           >
             Menu
           </button>
-          <span className="text-sm font-semibold tracking-tight">
-            Task Manager
-          </span>
         </header>
 
         <main className="mx-auto w-full max-w-2xl px-4 py-6 md:py-8">
