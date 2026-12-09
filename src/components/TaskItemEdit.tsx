@@ -32,7 +32,7 @@ export default function TaskItemEdit({
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editedTitle, setEditedTitle] = useState(task.name);
-  const { disabled, strike } = usePageMotion();
+  const { strike } = usePageMotion();
   const priority = task.priority ?? 'medium';
 
   return (
@@ -54,10 +54,10 @@ export default function TaskItemEdit({
           >
             {task.name}
             <motion.span
-              initial={disabled ? false : { opacity: 0, width: 0 }}
-              animate={{ opacity: 1, width: task.completed ? '100%' : 0 }}
+              initial={strike.initial}
+              animate={{ opacity: 1, scaleX: task.completed ? 1 : 0 }}
               transition={strike.transition}
-              className="absolute left-0 top-1/2 h-0.5 bg-faint"
+              className="absolute top-1/2 left-0 h-0.5 w-full origin-left bg-faint"
               aria-hidden
             />
           </Link>

@@ -85,7 +85,7 @@ function TaskList({
           initial="hidden"
           animate="visible"
         >
-          <AnimatePresence>
+          <AnimatePresence mode={disabled ? 'sync' : 'popLayout'}>
             {tasks.map((task) => (
               <TaskItem
                 key={task.id}

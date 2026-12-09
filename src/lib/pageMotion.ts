@@ -17,10 +17,10 @@ export function usePageMotion() {
       visible: { opacity: 1, y: 0 },
       exit: disabled ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 },
       transition: disabled ? { duration: 0 } : { duration: 0.2 },
+      layout: disabled ? false : ('position' as const),
     },
     strike: {
-      initial: disabled ? false : { opacity: 0, width: 0 },
-      animate: { opacity: 1, width: '100%' },
+      initial: disabled ? false : { opacity: 0, scaleX: 0 },
       transition: disabled ? { duration: 0 } : { duration: 0.2 },
     },
     drawerPanel: {

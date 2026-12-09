@@ -51,6 +51,7 @@ function TaskItem({
 
   return (
     <motion.li
+      layout={listItem.layout}
       variants={{
         hidden: listItem.hidden,
         visible: listItem.visible,
