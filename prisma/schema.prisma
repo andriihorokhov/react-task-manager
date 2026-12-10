@@ -21,7 +21,7 @@ model User {
     password String
     projects Project[]
     tasks    Task[]
-    
+    sessions Session[]
 } 
 
 model Project  {
@@ -65,6 +65,16 @@ enum JobStatus {
   running
   completed
   failed
+}
+
+model Session {
+    id        Int      @id @default(autoincrement())
+    createdAt DateTime @default(now())
+    tokenHash String   @unique
+    expiresAt DateTime
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    userId    Int
+    @@index([userId])
 }
 
 model Job {

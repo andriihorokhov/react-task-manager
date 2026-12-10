@@ -4,6 +4,7 @@ import {
   TaskUpdateInput,
   TaskWithSubtasks,
 } from '../types';
+import { apiFetch } from './client';
 const API_URL: string = `${process.env.NEXT_PUBLIC_API_URL}/tasks`;
 
 function throwIfNotOk(response: Response, message: string) {
@@ -14,7 +15,7 @@ function throwIfNotOk(response: Response, message: string) {
   throw new Error(message);
 }
 const getTask = async (id: string) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -39,7 +40,7 @@ const getTasks = async (
   if (projectId) {
     params.set('projectId', projectId);
   }
-  const response = await fetch(`${API_URL}?${params.toString()}`, {
+  const response = await apiFetch(`${API_URL}?${params.toString()}`, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -71,7 +72,7 @@ const createProjectTaskRequest = async (
   input: CreateTaskInput,
   projectId: string,
 ) => {
-  const response = await fetch(
+  const response = await apiFetch(
     `${process.env.NEXT_PUBLIC_API_URL}/projects/${projectId}/tasks`,
     {
       method: 'POST',
@@ -104,7 +105,7 @@ const updateTaskRequest = async (id: string, input: TaskUpdateInput) => {
   if (input.completed !== undefined) {
     body.completed = input.completed;
   }
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -121,7 +122,7 @@ const updateTaskTitle = async (id: string, title: string) => {
 };
 
 const updateTaskCompleted = async (id: string, completed: boolean) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -140,14 +141,17 @@ const updateSubtaskCompleted = async (
   subtaskId: string,
   completed: boolean,
 ) => {
-  const response = await fetch(`${API_URL}/${taskId}/subtasks/${subtaskId}`, {
-    method: 'PATCH',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await apiFetch(
+    `${API_URL}/${taskId}/subtasks/${subtaskId}`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ completed }),
     },
-    body: JSON.stringify({ completed }),
-  });
+  );
   throwIfNotOk(response, 'Failed to update subtask');
   return (await response.json()) as {
     id: string;
@@ -157,7 +161,7 @@ const updateSubtaskCompleted = async (
 };
 
 const createSubtaskRequest = async (taskId: string, name: string) => {
-  const response = await fetch(`${API_URL}/${taskId}/subtasks/manual`, {
+  const response = await apiFetch(`${API_URL}/${taskId}/subtasks/manual`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -179,10 +183,13 @@ const createSubtaskRequest = async (taskId: string, name: string) => {
 };
 
 const deleteSubtaskRequest = async (taskId: string, subtaskId: string) => {
-  const response = await fetch(`${API_URL}/${taskId}/subtasks/${subtaskId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  });
+  const response = await apiFetch(
+    `${API_URL}/${taskId}/subtasks/${subtaskId}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+    },
+  );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       error?: string;
@@ -192,7 +199,7 @@ const deleteSubtaskRequest = async (taskId: string, subtaskId: string) => {
 };
 
 const createSubtasksRequest = async (taskId: string) => {
-  const response = await fetch(`${API_URL}/${taskId}/subtasks`, {
+  const response = await apiFetch(`${API_URL}/${taskId}/subtasks`, {
     method: 'POST',
     credentials: 'include',
   });
@@ -209,7 +216,7 @@ const createSubtasksRequest = async (taskId: string) => {
 };
 
 const getJobRequest = async (taskId: string, jobId: string) => {
-  const response = await fetch(`${API_URL}/${taskId}/jobs/${jobId}`, {
+  const response = await apiFetch(`${API_URL}/${taskId}/jobs/${jobId}`, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -240,7 +247,7 @@ const pollJob = async (taskId: string, jobId: string) => {
 };
 
 const deleteTaskRequest = async (id: string) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });

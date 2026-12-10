@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import type { Server } from 'node:http';
+import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'node:net';
 import prisma from './db.ts';
 import { LIMIT_REACHED, MODEL_TIMEOUT, runSubtasksJob } from './worker.ts';
@@ -1883,6 +1885,119 @@ describe('Tasks API', () => {
       assert.equal(subtasks[0]?.name, 'Retry step');
     } finally {
       await deleteProjectAndUser(project.id, owner.id);
+    }
+  });
+
+  it('stores a hashed refresh token and sends that cookie only to /refresh', async () => {
+    const server = app.default.listen(0);
+    const email = 'test-session-cookie@test.com';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const loginResponse = await loginUser(email, server);
+      assert.equal(loginResponse.status, 200);
+      const setCookies = loginResponse.headers.getSetCookie();
+      const access = setCookies.find((line) => line.startsWith('token='));
+      const refresh = setCookies.find((line) => line.startsWith('refresh='));
+      assert.ok(access);
+      assert.ok(refresh);
+      assert.match(access, /Path=\//);
+      assert.doesNotMatch(access, /Path=\/refresh/);
+      assert.match(refresh, /Path=\/refresh/);
+      const refreshRaw = refresh.split(';')[0].slice('refresh='.length);
+      const token = access.split(';')[0].slice('token='.length);
+      const decoded = jwt.decode(token) as { exp: number; iat: number };
+      assert.equal(decoded.exp - decoded.iat, 15 * 60);
+      const user = await prisma.user.findUnique({ where: { email } });
+      const session = await prisma.session.findFirst({
+        where: { userId: user?.id },
+      });
+      assert.equal(
+        session?.tokenHash,
+        crypto.createHash('sha256').update(refreshRaw).digest('hex'),
+      );
+      assert.notEqual(session?.tokenHash, refreshRaw);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('rejects a refresh token that was already used', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-session-rotate@test.com';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const loginResponse = await loginUser(email, server);
+      const refresh = loginResponse.headers
+        .getSetCookie()
+        .find((line) => line.startsWith('refresh='));
+      const refreshRaw = refresh?.split(';')[0].slice('refresh='.length) ?? '';
+      const first = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
+        method: 'POST',
+        headers: { Cookie: `refresh=${refreshRaw}` },
+      });
+      assert.equal(first.status, 200);
+      const reused = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
+        method: 'POST',
+        headers: { Cookie: `refresh=${refreshRaw}` },
+      });
+      assert.equal(reused.status, 401);
+      const nextRaw =
+        first.headers
+          .getSetCookie()
+          .find((line) => line.startsWith('refresh='))
+          ?.split(';')[0]
+          .slice('refresh='.length) ?? '';
+      const rotated = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
+        method: 'POST',
+        headers: { Cookie: `refresh=${nextRaw}` },
+      });
+      assert.equal(rotated.status, 200);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('logout in one browser leaves the other session working', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-session-logout@test.com';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const firstLogin = await loginUser(email, server);
+      const secondLogin = await loginUser(email, server);
+      const firstToken = firstLogin.headers
+        .getSetCookie()
+        .find((line) => line.startsWith('token='))
+        ?.split(';')[0];
+      const secondToken = secondLogin.headers
+        .getSetCookie()
+        .find((line) => line.startsWith('token='))
+        ?.split(';')[0];
+      const logoutResponse = await fetch(
+        `http://127.0.0.1:${address.port}/logout`,
+        {
+          method: 'POST',
+          headers: { Cookie: firstToken ?? '' },
+        },
+      );
+      assert.equal(logoutResponse.status, 200);
+      const firstMe = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: { Cookie: firstToken ?? '' },
+      });
+      const secondMe = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: { Cookie: secondToken ?? '' },
+      });
+      assert.equal(firstMe.status, 401);
+      assert.equal(secondMe.status, 200);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
     }
   });
 });

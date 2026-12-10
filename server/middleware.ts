@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { ZodError } from 'zod';
 import { Prisma } from '../prisma/generated/client.ts';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { findLiveSession } from './session.ts';
 
 const limiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -101,29 +102,47 @@ const getErrorMiddleware = (
   return;
 };
 
-const getTokenMiddleware = (
+const readCookie = (req: Request, name: string) => {
+  const parts = req.headers.cookie?.split('; ') ?? [];
+  for (const part of parts) {
+    const [key, ...rest] = part.split('=');
+    if (key === name) {
+      return rest.join('=');
+    }
+  }
+  return undefined;
+};
+
+const getTokenMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  const token = req.headers.cookie
-    ?.split('; ')
-    .find((cookie) => cookie.startsWith('token='))
-    ?.split('=')[1];
+  const token = readCookie(req, 'token');
   if (!token) {
     return res.status(401).json({ message: 'Unauthorized' });
   }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET as string);
-    if (!decoded) {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as {
+      userId?: number;
+      sessionId?: number;
+    };
+    if (!decoded.userId || !decoded.sessionId) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
-    (req as Request & { user?: { userId?: number } }).user = decoded as {
-      userId?: number;
+    const session = await findLiveSession(decoded.sessionId, decoded.userId);
+    if (!session) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    (req as Request & { user?: { userId?: number } }).user = {
+      userId: decoded.userId,
     };
     next();
-  } catch {
-    return res.status(401).json({ message: 'Unauthorized' });
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    next(error);
   }
 };
 

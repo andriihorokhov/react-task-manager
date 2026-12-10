@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import AppShell from './AppShell';
+import { apiFetch } from '../api/client';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -10,9 +11,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setIsLoading(true);
     const fetchMe = async () => {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/me`, {
-        credentials: 'include',
-      });
+      const res = await apiFetch(`${process.env.NEXT_PUBLIC_API_URL}/me`);
       if (res.status === 401) {
         router.push('/login');
       } else {

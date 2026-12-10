@@ -3,13 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { getOverview } from '../api/overview';
 import { DeadlineBadge } from './TaskRowMeta';
+import { apiFetch } from '../api/client';
 
 const clientToday = () => new Intl.DateTimeFormat('en-CA').format(new Date());
 
 const fetchMe = async () => {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/me`, {
-    credentials: 'include',
-  });
+  const response = await apiFetch(`${process.env.NEXT_PUBLIC_API_URL}/me`);
   if (!response.ok) {
     throw new Error('Failed to fetch profile');
   }

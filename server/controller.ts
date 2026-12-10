@@ -2,7 +2,6 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import { scrypt, timingSafeEqual } from 'node:crypto';
-import jwt from 'jsonwebtoken';
 import {
   getTaskPrisma,
   createSubtasksJobPrisma,
@@ -26,6 +25,13 @@ import {
   postDemoPrisma,
 } from './tasks.ts';
 import { enqueueSubtasksJob } from './worker.ts';
+import {
+  endSession,
+  readCookie,
+  rotateSession,
+  setAuthCookies,
+  startSession,
+} from './session.ts';
 const formatDeadline = (deadline: Date | null) => {
   if (!deadline) return null;
   return deadline.toISOString().slice(0, 10);
@@ -74,13 +80,6 @@ const loginUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
 });
-const cookieOptions = {
-  httpOnly: true,
-  secure: process.env.COOKIE_SECURE !== 'false',
-  maxAge: 3600000,
-  sameSite: 'lax' as const,
-};
-
 const overviewQuerySchema = z.object({
   today: z.iso.date(),
 });
@@ -132,12 +131,7 @@ const postDemo = async (req: Request, res: Response) => {
   if (!user) {
     return res.status(404).json({ error: 'User not found' });
   }
-  const token = jwt.sign(
-    { userId: user.id },
-    process.env.JWT_SECRET as string,
-    { expiresIn: '1h' },
-  );
-  res.cookie('token', token, cookieOptions);
+  await startSession(res, user.id);
   res.status(200).json({ message: 'Demo data created successfully' });
 };
 const getProjects = async (req: Request, res: Response) => {
@@ -505,16 +499,23 @@ const loginUser = async (req: Request, res: Response) => {
   });
   if (!passwordMatch)
     return res.status(401).json({ message: 'Invalid credentials' });
-  const token = jwt.sign(
-    { userId: user.id },
-    process.env.JWT_SECRET as string,
-    { expiresIn: '1h' },
-  );
-  res.cookie('token', token, cookieOptions);
+  await startSession(res, user.id);
+  res.status(200).json();
+};
+const refreshSession = async (req: Request, res: Response) => {
+  const refreshRaw = readCookie(req, 'refresh');
+  if (!refreshRaw) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  const next = await rotateSession(refreshRaw);
+  if (!next) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  setAuthCookies(res, next.userId, next.sessionId, next.refreshRaw);
   res.status(200).json();
 };
 const logoutUser = async (req: Request, res: Response) => {
-  res.clearCookie('token', cookieOptions);
+  await endSession(req, res);
   res.status(200).json({ message: 'User logged out successfully' });
 };
 export {
@@ -530,6 +531,7 @@ export {
   deleteTask,
   registerUser,
   loginUser,
+  refreshSession,
   createProject,
   logoutUser,
   getProjects,

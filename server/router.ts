@@ -14,6 +14,7 @@ import {
   registerUser,
   loginUser,
   logoutUser,
+  refreshSession,
   createProject,
   getProject,
   updateProject,
@@ -55,6 +56,7 @@ router.delete('/tasks/:taskId/subtasks/:id', getTokenMiddleware, deleteSubtask);
 router.delete('/tasks/:id', getTokenMiddleware, deleteTask);
 router.post('/register', registerRateLimitMiddleware, registerUser);
 router.post('/login', rateLimitMiddleware, loginUser);
+router.post('/refresh', refreshSession);
 router.post('/logout', logoutUser);
 router.use(getErrorMiddleware as ErrorRequestHandler);
 export default router;

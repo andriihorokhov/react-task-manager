@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Button from '../../../components/Button';
+import { apiFetch } from '../../../api/client';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -10,9 +11,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/me`, {
-      credentials: 'include',
-    }).then((res) => {
+    apiFetch(`${process.env.NEXT_PUBLIC_API_URL}/me`).then((res) => {
       if (res.ok) {
         router.push('/');
       }

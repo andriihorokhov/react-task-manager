@@ -1,4 +1,5 @@
 import type { Priority } from '../types';
+import { apiFetch } from './client';
 
 type OverviewTask = {
   id: string;
@@ -24,7 +25,7 @@ type Overview = {
 };
 
 const getOverview = async (today: string) => {
-  const response = await fetch(
+  const response = await apiFetch(
     `${process.env.NEXT_PUBLIC_API_URL}/overview?today=${encodeURIComponent(today)}`,
     {
       credentials: 'include',

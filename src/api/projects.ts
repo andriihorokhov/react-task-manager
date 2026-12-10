@@ -1,4 +1,5 @@
 import { Project } from '../types';
+import { apiFetch } from './client';
 const API_URL: string = `${process.env.NEXT_PUBLIC_API_URL}/projects`;
 
 function throwIfNotOk(response: Response, message: string) {
@@ -10,7 +11,7 @@ function throwIfNotOk(response: Response, message: string) {
 }
 
 const getProjects = async () => {
-  const response = await fetch(API_URL, {
+  const response = await apiFetch(API_URL, {
     credentials: 'include',
   });
   throwIfNotOk(response, 'Failed to fetch projects');
@@ -18,7 +19,7 @@ const getProjects = async () => {
 };
 
 const getProject = async (id: string) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     credentials: 'include',
   });
   throwIfNotOk(response, 'Failed to fetch project');
@@ -26,7 +27,7 @@ const getProject = async (id: string) => {
 };
 
 const createProject = async (name: string, description: string) => {
-  const response = await fetch(API_URL, {
+  const response = await apiFetch(API_URL, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -42,7 +43,7 @@ const createProject = async (name: string, description: string) => {
 };
 
 const updateProject = async (id: string, name: string, description: string) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -58,7 +59,7 @@ const updateProject = async (id: string, name: string, description: string) => {
 };
 
 const deleteProject = async (id: string) => {
-  const response = await fetch(`${API_URL}/${id}`, {
+  const response = await apiFetch(`${API_URL}/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });
