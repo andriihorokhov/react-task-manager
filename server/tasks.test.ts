@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'node:net';
 import prisma from './db.ts';
+import { resetEmailsFor } from './passwordReset.ts';
 import { LIMIT_REACHED, MODEL_TIMEOUT, runSubtasksJob } from './worker.ts';
 const app = await import('./app.ts');
 
@@ -386,8 +387,12 @@ describe('Tasks API', () => {
           method: 'GET',
         },
       );
-      const getResponseData = (await getResponse.json()) as unknown[];
-      assert.equal(getResponseData.length, 0);
+      const getResponseData = (await getResponse.json()) as {
+        tasks: unknown[];
+        total: number;
+      };
+      assert.equal(getResponseData.tasks.length, 0);
+      assert.equal(getResponseData.total, 0);
 
       // PATCH
       await fetch(`http://127.0.0.1:${address.port}/tasks/${taskId}`, {
@@ -843,10 +848,10 @@ describe('Tasks API', () => {
           headers: { Cookie: cookie },
         },
       );
-      const tasks = (await response.json()) as { id: string }[];
+      const body = (await response.json()) as { tasks: { id: string }[] };
       assert.equal(response.status, 200);
-      assert.equal(tasks.length, 1);
-      assert.equal(tasks[0]?.id, taskInA.id.toString());
+      assert.equal(body.tasks.length, 1);
+      assert.equal(body.tasks[0]?.id, taskInA.id.toString());
     } finally {
       await prisma.project.deleteMany({ where: { authorId: user.id } });
       await prisma.user.delete({ where: { id: user.id } });
@@ -1164,8 +1169,10 @@ describe('Tasks API', () => {
           },
         },
       );
-      const tasks = (await tasksResponse.json()) as { id: string }[];
-      return tasks.map((task) => task.id);
+      const body = (await tasksResponse.json()) as {
+        tasks: { id: string }[];
+      };
+      return body.tasks.map((task) => task.id);
     };
     try {
       const first = await visit();
@@ -1399,9 +1406,11 @@ describe('Tasks API', () => {
         `http://127.0.0.1:${address.port}/tasks?status=all`,
         { headers: { Cookie: cookie } },
       );
-      const list = (await listResponse.json()) as { subtasks?: unknown }[];
+      const list = (await listResponse.json()) as {
+        tasks: { subtasks?: unknown }[];
+      };
       assert.equal(
-        list.some((item) => item.subtasks !== undefined),
+        list.tasks.some((item) => item.subtasks !== undefined),
         false,
       );
       const otherLogin = await loginUser('test-subtask-other@test.com', server);
@@ -1888,6 +1897,60 @@ describe('Tasks API', () => {
     }
   });
 
+  it('two tasks on the same deadline are not repeated or skipped', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-cursor-deadline@test.com';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const user = await prisma.user.findUnique({ where: { email } });
+      if (!user) throw new Error('User not found');
+      const project = await createProject(user.id);
+      const earlier = await createTask(user.id, project.id);
+      const later = await createTask(user.id, project.id);
+      const deadline = new Date('2026-06-01');
+      await prisma.task.update({
+        where: { id: earlier.id },
+        data: { deadline },
+      });
+      await prisma.task.update({
+        where: { id: later.id },
+        data: { deadline },
+      });
+      const loginResponse = await loginUser(email, server);
+      const cookie = loginResponse.headers.get('Set-Cookie')?.split(';')[0];
+      const firstResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks?limit=1`,
+        { headers: { Cookie: cookie ?? '' } },
+      );
+      const first = (await firstResponse.json()) as {
+        tasks: { id: string }[];
+        total: number;
+        nextCursor: string | null;
+      };
+      assert.equal(firstResponse.status, 200);
+      assert.equal(first.total, 2);
+      assert.equal(first.tasks.length, 1);
+      assert.equal(first.tasks[0]?.id, earlier.id.toString());
+      assert.ok(first.nextCursor);
+      const secondResponse = await fetch(
+        `http://127.0.0.1:${address.port}/tasks?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+        { headers: { Cookie: cookie ?? '' } },
+      );
+      const second = (await secondResponse.json()) as {
+        tasks: { id: string }[];
+        nextCursor: string | null;
+      };
+      assert.equal(second.tasks.length, 1);
+      assert.equal(second.tasks[0]?.id, later.id.toString());
+      assert.equal(second.nextCursor, null);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
   it('stores a hashed refresh token and sends that cookie only to /refresh', async () => {
     const server = app.default.listen(0);
     const email = 'test-session-cookie@test.com';
@@ -1997,6 +2060,232 @@ describe('Tasks API', () => {
       assert.equal(secondMe.status, 200);
     } finally {
       await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('answers the same way whether the email has an account', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-reset-missing@test.com';
+    const message =
+      'If an account exists for that email, a reset link is on its way.';
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        },
+      );
+      const body = (await response.json()) as { message?: string };
+      assert.equal(response.status, 200);
+      assert.equal(body.message, message);
+      assert.equal(resetEmailsFor(email).length, 0);
+      const rows = await prisma.passwordReset.count({
+        where: { user: { email } },
+      });
+      assert.equal(rows, 0);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a reset link works once and ends every session', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-reset-once@test.com';
+    const message =
+      'If an account exists for that email, a reset link is on its way.';
+    process.env.CORS_ORIGIN ??= 'http://127.0.0.1:3000';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const firstLogin = await loginUser(email, server);
+      const secondLogin = await loginUser(email, server);
+      const firstToken = firstLogin.headers
+        .getSetCookie()
+        .find((line) => line.startsWith('token='))
+        ?.split(';')[0];
+      const secondToken = secondLogin.headers
+        .getSetCookie()
+        .find((line) => line.startsWith('token='))
+        ?.split(';')[0];
+      const requestReset = () =>
+        fetch(`http://127.0.0.1:${address.port}/password-reset`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+      const firstRequest = await requestReset();
+      const firstBody = (await firstRequest.json()) as { message?: string };
+      assert.equal(firstRequest.status, 200);
+      assert.equal(firstBody.message, message);
+      const secondRequest = await requestReset();
+      assert.equal(secondRequest.status, 200);
+      const mails = resetEmailsFor(email);
+      assert.equal(mails.length, 2);
+      const firstTokenRaw = new URL(mails[0].url).searchParams.get('token');
+      const token = new URL(mails[1].url).searchParams.get('token');
+      assert.ok(token);
+      assert.notEqual(token, firstTokenRaw);
+      const user = await prisma.user.findUnique({ where: { email } });
+      const row = await prisma.passwordReset.findFirst({
+        where: { userId: user?.id },
+      });
+      assert.equal(
+        row?.tokenHash,
+        crypto.createHash('sha256').update(token).digest('hex'),
+      );
+      assert.notEqual(row?.tokenHash, token);
+      const lifeMs = (row?.expiresAt.getTime() ?? 0) - Date.now();
+      assert.ok(lifeMs > 55 * 60 * 1000);
+      assert.ok(lifeMs < 65 * 60 * 1000);
+      const stale = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset/confirm`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token: firstTokenRaw,
+            password: 'new-password',
+          }),
+        },
+      );
+      assert.equal(stale.status, 400);
+      const confirm = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset/confirm`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, password: 'new-password' }),
+        },
+      );
+      assert.equal(confirm.status, 200);
+      const again = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset/confirm`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, password: 'another-password' }),
+        },
+      );
+      assert.equal(again.status, 400);
+      const firstMe = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: { Cookie: firstToken ?? '' },
+      });
+      const secondMe = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: { Cookie: secondToken ?? '' },
+      });
+      assert.equal(firstMe.status, 401);
+      assert.equal(secondMe.status, 401);
+      const oldLogin = await loginUser(email, server);
+      assert.equal(oldLogin.status, 401);
+      const newLogin = await fetch(`http://127.0.0.1:${address.port}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: 'new-password' }),
+      });
+      assert.equal(newLogin.status, 200);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('an expired reset link does not change the password', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-reset-expired@test.com';
+    const raw = 'expired-reset-token';
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const user = await prisma.user.findUnique({ where: { email } });
+      if (!user) throw new Error('User not found');
+      await prisma.passwordReset.create({
+        data: {
+          userId: user.id,
+          tokenHash: crypto.createHash('sha256').update(raw).digest('hex'),
+          expiresAt: new Date(Date.now() - 60 * 1000),
+        },
+      });
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset/confirm`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: raw, password: 'new-password' }),
+        },
+      );
+      assert.equal(response.status, 400);
+      const login = await loginUser(email, server);
+      assert.equal(login.status, 200);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('the sixth reset request in an hour from one address is rejected', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    process.env.CORS_ORIGIN ??= 'http://127.0.0.1:3000';
+    const emails: string[] = [];
+    try {
+      const statuses: number[] = [];
+      let blockedBody: { error?: string } = {};
+      for (let call = 0; call < 6; call++) {
+        const email = `reset-limit-${call}@test.com`;
+        emails.push(email);
+        await registerUser(email, server);
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/password-reset`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-reset-bucket': 'limit',
+            },
+            body: JSON.stringify({ email }),
+          },
+        );
+        statuses.push(response.status);
+        if (response.status === 429) {
+          blockedBody = (await response.json()) as { error?: string };
+        }
+      }
+      assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
+      assert.equal(
+        blockedBody.error,
+        'Too many requests, please try again later.',
+      );
+    } finally {
+      for (const email of emails) {
+        await prisma.user.deleteMany({ where: { email } });
+      }
+      server.close();
+    }
+  });
+
+  it('health answers without a session and names the request', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/health`);
+      const body = (await response.json()) as { ok?: boolean };
+      assert.equal(response.status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.match(
+        response.headers.get('x-request-id') ?? '',
+        /^[0-9a-f-]{36}$/i,
+      );
+      if (process.env.COOKIE_SECURE === 'false') {
+        assert.equal(response.headers.get('strict-transport-security'), null);
+      }
+    } finally {
       server.close();
     }
   });

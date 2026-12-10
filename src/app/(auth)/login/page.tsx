@@ -107,6 +107,14 @@ const Login = () => {
           </div>
         )}
       </form>
+      <div className="text-center text-sm text-muted">
+        <Link
+          className="text-accent-text hover:underline"
+          href="/forgot-password"
+        >
+          Forgot password?
+        </Link>
+      </div>
       <p className="text-center text-sm text-muted">
         No account?{' '}
         <Link className="text-accent-text hover:underline" href="/register">

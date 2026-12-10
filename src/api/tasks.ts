@@ -28,10 +28,17 @@ const getTask = async (id: string) => {
   return (await response.json()) as TaskWithSubtasks;
 };
 
+type TaskPage = {
+  tasks: Task[];
+  nextCursor: string | null;
+  total: number;
+};
+
 const getTasks = async (
   filter: 'active' | 'completed' | 'all' = 'all',
   search?: string,
   projectId?: string,
+  cursor?: string | null,
 ) => {
   const params = new URLSearchParams({ status: filter });
   if (search && search.trim() !== '') {
@@ -39,6 +46,9 @@ const getTasks = async (
   }
   if (projectId) {
     params.set('projectId', projectId);
+  }
+  if (cursor) {
+    params.set('cursor', cursor);
   }
   const response = await apiFetch(`${API_URL}?${params.toString()}`, {
     credentials: 'include',
@@ -48,7 +58,7 @@ const getTasks = async (
   });
 
   throwIfNotOk(response, 'Failed to fetch tasks');
-  return (await response.json()) as Task[];
+  return (await response.json()) as TaskPage;
 };
 
 const buildCreateBody = (input: CreateTaskInput) => {

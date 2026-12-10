@@ -72,6 +72,33 @@ export const registerRateLimitMiddleware = (
   registerLimiter(req, res, next);
 };
 
+const resetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { error: 'Too many requests, please try again later.' },
+  skip: (req) => {
+    if (!isTestRun()) {
+      return false;
+    }
+    return !req.header('x-reset-bucket');
+  },
+  keyGenerator: (req) => {
+    const bucket = req.header('x-reset-bucket');
+    if (isTestRun() && bucket) {
+      return bucket;
+    }
+    return ipKeyGenerator(req.ip ?? '');
+  },
+});
+
+export const resetRateLimitMiddleware = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  resetLimiter(req, res, next);
+};
+
 const getErrorMiddleware = (
   err: Error,
   req: Request,

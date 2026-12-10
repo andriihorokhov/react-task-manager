@@ -262,37 +262,63 @@ const completeJobWithSubtasksPrisma = async (
     });
   });
 };
+const taskListWhere = (
+  userId: number,
+  published: 'all' | 'active' | 'completed',
+  search?: string,
+  projectId?: number,
+) => ({
+  authorId: userId,
+  ...(projectId !== undefined ? { projectId } : {}),
+  published:
+    published === 'all' ? undefined : published === 'active' ? false : true,
+  name: search ? { contains: search, mode: 'insensitive' as const } : undefined,
+});
+
+const cursorWhere = (cursor: { deadline: string | null; id: number }) => {
+  if (cursor.deadline === null) {
+    return { deadline: null, id: { gt: cursor.id } };
+  }
+  const deadline = new Date(cursor.deadline);
+  return {
+    OR: [
+      { deadline: { gt: deadline } },
+      { deadline, id: { gt: cursor.id } },
+      { deadline: null },
+    ],
+  };
+};
+
 const getTasksPrisma = async (
   userId?: number,
   published: 'all' | 'active' | 'completed' = 'all',
   search?: string,
   projectId?: number,
+  cursor?: { deadline: string | null; id: number },
+  limit = 20,
 ) => {
   if (!userId) {
-    return [];
+    return { tasks: [], total: 0 };
   }
-  const tasks = await prisma.task.findMany({
-    where: {
-      authorId: userId,
-      ...(projectId !== undefined ? { projectId } : {}),
-      published:
-        published === 'all' ? undefined : published === 'active' ? false : true,
-      name: search ? { contains: search, mode: 'insensitive' } : undefined,
-    },
-    orderBy: {
-      deadline: 'asc',
-    },
-    select: {
-      id: true,
-      name: true,
-      published: true,
-      authorId: true,
-      priority: true,
-      deadline: true,
-      project: { select: { id: true, name: true } },
-    },
-  });
-  return tasks;
+  const where = taskListWhere(userId, published, search, projectId);
+  const [total, tasks] = await Promise.all([
+    prisma.task.count({ where }),
+    prisma.task.findMany({
+      where: cursor ? { AND: [where, cursorWhere(cursor)] } : where,
+      orderBy: [{ deadline: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+      take: limit + 1,
+      select: {
+        id: true,
+        name: true,
+        published: true,
+        authorId: true,
+        priority: true,
+        deadline: true,
+        project: { select: { id: true, name: true } },
+      },
+    }),
+  ]);
+  return { tasks, total };
 };
 const createTaskPrisma = async (
   userId: number,

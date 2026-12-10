@@ -24,6 +24,7 @@ function TaskList({
   toggleCompleteId,
   emptyHint,
   showProject,
+  count,
 }: {
   tasks: Task[];
   deleteTask: (id: string) => void | Promise<boolean | void>;
@@ -44,6 +45,7 @@ function TaskList({
   toggleCompleteId: string | null;
   emptyHint?: string;
   showProject?: boolean;
+  count?: string;
 }) {
   const { disabled } = usePageMotion();
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
@@ -93,8 +95,13 @@ function TaskList({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xs font-medium tracking-wider text-faint uppercase">
+      <h2 className="flex items-baseline gap-2 text-xs font-medium tracking-wider text-faint uppercase">
         Tasks
+        {count ? (
+          <span className="text-xs font-normal normal-case tracking-normal text-muted">
+            {count}
+          </span>
+        ) : null}
       </h2>
       {tasks.length === 0 ? (
         <div

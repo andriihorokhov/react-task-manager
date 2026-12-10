@@ -32,6 +32,7 @@ import {
   setAuthCookies,
   startSession,
 } from './session.ts';
+import { applyPasswordReset, issuePasswordReset } from './passwordReset.ts';
 const formatDeadline = (deadline: Date | null) => {
   if (!deadline) return null;
   return deadline.toISOString().slice(0, 10);
@@ -80,6 +81,15 @@ const loginUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
 });
+const requestPasswordResetSchema = z.object({
+  email: z.string().email(),
+});
+const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(8),
+});
+const passwordResetMessage =
+  'If an account exists for that email, a reset link is on its way.';
 const overviewQuerySchema = z.object({
   today: z.iso.date(),
 });
@@ -291,6 +301,27 @@ const getJob = async (req: Request, res: Response) => {
     error: job.error,
   });
 };
+const decodeTaskCursor = (raw: string) => {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString()) as {
+      deadline?: unknown;
+      id?: unknown;
+    };
+    if (typeof parsed.id !== 'number' || !Number.isInteger(parsed.id)) {
+      return null;
+    }
+    if (parsed.deadline !== null && typeof parsed.deadline !== 'string') {
+      return null;
+    }
+    return { deadline: parsed.deadline, id: parsed.id };
+  } catch {
+    return null;
+  }
+};
+
+const encodeTaskCursor = (deadline: string | null, id: number) =>
+  Buffer.from(JSON.stringify({ deadline, id })).toString('base64url');
+
 const getTasks = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
   const status =
@@ -307,14 +338,31 @@ const getTasks = async (req: Request, res: Response) => {
     !Number.isNaN(Number(req.query.projectId))
       ? Number(req.query.projectId)
       : undefined;
-  const tasks = await getTasksPrisma(
+  const limit =
+    typeof req.query.limit === 'string' && req.query.limit !== ''
+      ? Number(req.query.limit)
+      : 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    return res.status(400).json({ error: 'Invalid request body' });
+  }
+  const cursor =
+    typeof req.query.cursor === 'string' && req.query.cursor !== ''
+      ? decodeTaskCursor(req.query.cursor)
+      : undefined;
+  if (req.query.cursor && !cursor) {
+    return res.status(400).json({ error: 'Invalid request body' });
+  }
+  const page = await getTasksPrisma(
     user?.userId,
     status,
     search ? search.trim() : undefined,
     projectId,
+    cursor ?? undefined,
+    limit,
   );
-
-  const TasksResponse = tasks.map((task) => ({
+  const pageTasks = page.tasks.slice(0, limit);
+  const last = pageTasks[pageTasks.length - 1];
+  const TasksResponse = pageTasks.map((task) => ({
     id: task.id.toString(),
     name: task.name,
     completed: task.published,
@@ -323,7 +371,14 @@ const getTasks = async (req: Request, res: Response) => {
     projectId: task.project.id.toString(),
     projectName: task.project.name,
   }));
-  res.status(200).json(TasksResponse);
+  res.status(200).json({
+    tasks: TasksResponse,
+    total: page.total,
+    nextCursor:
+      page.tasks.length > limit && last
+        ? encodeTaskCursor(formatDeadline(last.deadline), last.id)
+        : null,
+  });
 };
 const createTask = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -518,6 +573,21 @@ const logoutUser = async (req: Request, res: Response) => {
   await endSession(req, res);
   res.status(200).json({ message: 'User logged out successfully' });
 };
+const requestPasswordReset = async (req: Request, res: Response) => {
+  const { email } = requestPasswordResetSchema.parse(req.body);
+  await issuePasswordReset(email);
+  res.status(200).json({ message: passwordResetMessage });
+};
+const resetPassword = async (req: Request, res: Response) => {
+  const { token, password } = resetPasswordSchema.parse(req.body);
+  const updated = await applyPasswordReset(token, password);
+  if (!updated) {
+    return res
+      .status(400)
+      .json({ error: 'This reset link is invalid or has expired' });
+  }
+  res.status(200).json({ message: 'Password updated' });
+};
 export {
   getTask,
   createSubtasks,
@@ -541,4 +611,6 @@ export {
   getMe,
   getOverview,
   postDemo,
+  requestPasswordReset,
+  resetPassword,
 };

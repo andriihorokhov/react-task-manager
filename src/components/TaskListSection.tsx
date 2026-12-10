@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { CreateTaskInput, TaskStatus } from '../types';
 import { useTasks } from '../hooks/useTasks';
+import Button from './Button';
 import FilterButtons from './FilterButtons';
 import Header from './Header';
 import TaskForm from './TaskForm';
@@ -31,6 +32,10 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
 
   const {
     tasks,
+    total,
+    hasMore,
+    loadingMore,
+    loadMore,
     loading,
     error,
     createTask,
@@ -78,6 +83,7 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
   const handleCreate = projectId
     ? createTask
     : async (_input: CreateTaskInput) => false;
+  const countLabel = hasMore ? `${tasks.length} of ${total}` : String(total);
 
   return (
     <>
@@ -121,7 +127,19 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
           projectId ? undefined : 'Pick a project and add a task there.'
         }
         showProject={isGlobalList}
+        count={loading ? undefined : countLabel}
       />
+      {hasMore ? (
+        <Button
+          variant="secondary"
+          type="button"
+          className="self-center"
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore ? 'Loading...' : 'Load more'}
+        </Button>
+      ) : null}
     </>
   );
 }

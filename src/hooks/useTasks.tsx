@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   getTasks,
   createProjectTaskRequest,
@@ -44,12 +48,21 @@ export function useTasks(
 
   const listKey = taskListQueryKey(filter, search, projectId);
 
-  const { data, isLoading, error } = useQuery({
+  const {
+    data,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey: listKey,
-    queryFn: async () => {
-      return getTasks(filter, search, projectId);
-    },
+    queryFn: ({ pageParam }) => getTasks(filter, search, projectId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
+  const tasks = data?.pages.flatMap((page) => page.tasks) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
 
   const queryClient = useQueryClient();
 
@@ -139,7 +152,6 @@ export function useTasks(
   };
 
   const toggleComplete = async (id: string) => {
-    const tasks = data ?? [];
     const completed = !tasks.find((task) => task.id === id)?.completed;
     try {
       setToggleCompleteTask(true);
@@ -176,7 +188,11 @@ export function useTasks(
     }
   };
   return {
-    tasks: data ?? [],
+    tasks,
+    total,
+    hasMore: hasNextPage,
+    loadingMore: isFetchingNextPage,
+    loadMore: () => fetchNextPage(),
     loading: isLoading,
     error: error instanceof Error ? error.message : null,
     creatingTask,
