@@ -65,13 +65,13 @@ function TaskList({
     if (!focusId) return;
     if (focusId === 'empty') {
       if (tasks.length > 0 || !emptyRef.current) return;
-      emptyRef.current.focus({ focusVisible: true });
+      emptyRef.current.focus({ focusVisible: true } as FocusOptions);
       setFocusId(null);
       return;
     }
     const row = rowRefs.current.get(focusId);
     if (!tasks.some((task) => task.id === focusId) || !row) return;
-    row.focus({ focusVisible: true });
+    row.focus({ focusVisible: true } as FocusOptions);
     setFocusId(null);
   }, [focusId, tasks]);
 
