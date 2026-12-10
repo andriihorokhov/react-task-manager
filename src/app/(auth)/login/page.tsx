@@ -78,25 +78,35 @@ const Login = () => {
         </Button>
       </div>
       <form onSubmit={handleSubmit} className="card flex flex-col gap-3 p-5">
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="field"
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="field"
-        />
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Email
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="field"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Password
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="field"
+          />
+        </label>
         <Button variant="primary" type="submit">
           Login
         </Button>
         {loading && <p className="text-sm text-muted">Loading...</p>}
-        {error && <p className="text-sm text-danger">Error: {error}</p>}
+        {error && (
+          <div className="text-sm text-danger" role="alert">
+            <p>{error}</p>
+          </div>
+        )}
       </form>
       <p className="text-center text-sm text-muted">
         No account?{' '}

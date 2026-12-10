@@ -1,14 +1,15 @@
 'use client';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import TaskDetailFields from './TaskDetailFields';
+import SubtaskList from './SubtaskList';
+import Link from 'next/link';
 import {
   createSubtasksRequest,
   pollJob,
   deleteTaskRequest,
   getTask,
-  updateSubtaskCompleted,
   updateTaskCompleted,
   updateTaskRequest,
 } from '../api/tasks';
@@ -17,6 +18,7 @@ import type { TaskUpdateInput } from '../types';
 
 export default function TaskDetail() {
   const params = useParams();
+  const router = useRouter();
   const id = params.id as string;
   const queryClient = useQueryClient();
   const {
@@ -62,20 +64,6 @@ export default function TaskDetail() {
     }
   };
 
-  const toggleSubtask = async (subtaskId: string, completed: boolean) => {
-    try {
-      setSubtaskError(null);
-      await updateSubtaskCompleted(id, subtaskId, completed);
-      await queryClient.invalidateQueries({ queryKey: ['task', id] });
-    } catch (subtaskUpdateError) {
-      setSubtaskError(
-        subtaskUpdateError instanceof Error
-          ? subtaskUpdateError.message
-          : 'An error occurred',
-      );
-    }
-  };
-
   const updateTask = async (input: TaskUpdateInput) => {
     try {
       setUpdatingTask(true);
@@ -117,8 +105,8 @@ export default function TaskDetail() {
       setDeletingTask(true);
       setDeletingTaskError(null);
       await deleteTaskRequest(task.id);
-      await queryClient.invalidateQueries({ queryKey: ['task', id] });
-      setDeletingTask(false);
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      router.push(`/projects/${task.projectId}`);
     } catch (deleteError) {
       setDeletingTaskError(
         deleteError instanceof Error
@@ -134,7 +122,9 @@ export default function TaskDetail() {
   }
 
   if (error) {
-    return <div>Error: {error instanceof Error ? error.message : 'Error'}</div>;
+    return (
+      <div role="alert">{error instanceof Error ? error.message : 'Error'}</div>
+    );
   }
 
   if (!task) {
@@ -143,6 +133,12 @@ export default function TaskDetail() {
 
   return (
     <div className="flex flex-col gap-4">
+      <Link
+        href={`/projects/${task.projectId}`}
+        className="text-sm text-accent-text hover:underline"
+      >
+        {task.projectName}
+      </Link>
       <TaskDetailFields
         task={task}
         updateTask={updateTask}
@@ -172,46 +168,38 @@ export default function TaskDetail() {
         </Button>
       </div>
       {deletingTaskError && (
-        <p className="text-sm text-danger">Error: {deletingTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{deletingTaskError}</p>
+        </div>
       )}
       {toggleCompleteTaskError && (
-        <p className="text-sm text-danger">Error: {toggleCompleteTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{toggleCompleteTaskError}</p>
+        </div>
       )}
-      <Button
-        variant="primary"
-        type="button"
-        onClick={() => {
-          void breakIntoSubtasks();
+      {task.subtasks.length === 0 && (
+        <Button
+          variant="primary"
+          type="button"
+          onClick={() => {
+            void breakIntoSubtasks();
+          }}
+          disabled={breakingTask}
+        >
+          {breakingTask ? 'Breaking...' : 'Break into subtasks'}
+        </Button>
+      )}
+      <SubtaskList
+        taskId={task.id}
+        subtasks={task.subtasks}
+        onChange={async () => {
+          await queryClient.invalidateQueries({ queryKey: ['task', id] });
         }}
-        disabled={breakingTask}
-      >
-        {breakingTask ? 'Breaking...' : 'Break into subtasks'}
-      </Button>
-      <ul
-        className={
-          task.subtasks.length > 0
-            ? 'card flex flex-col divide-y divide-line px-4'
-            : undefined
-        }
-      >
-        {task.subtasks.map((subtask) => (
-          <li key={subtask.id} className="py-3">
-            <label className="flex cursor-pointer items-center gap-3">
-              <input
-                className="accent-accent size-4"
-                type="checkbox"
-                checked={subtask.completed}
-                onChange={(event) =>
-                  toggleSubtask(subtask.id, event.target.checked)
-                }
-              />
-              {subtask.name}
-            </label>
-          </li>
-        ))}
-      </ul>
+      />
       {subtaskError && (
-        <div className="text-sm text-danger">Error: {subtaskError}</div>
+        <div className="text-sm text-danger" role="alert">
+          {subtaskError}
+        </div>
       )}
     </div>
   );

@@ -19,7 +19,7 @@ export default function ProjectDetail() {
     return <div>Loading...</div>;
   }
   if (error || !data) {
-    return <div>Error: {error?.message || 'Project not found'}</div>;
+    return <div role="alert">{error?.message || 'Project not found'}</div>;
   }
   return (
     <>

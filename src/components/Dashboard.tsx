@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { getOverview } from '../api/overview';
+import { DeadlineBadge } from './TaskRowMeta';
 
 const clientToday = () => new Intl.DateTimeFormat('en-CA').format(new Date());
 
@@ -40,8 +41,7 @@ export default function Dashboard() {
 
   if (meError || overviewError || !overview) {
     return (
-      <div>
-        Error:{' '}
+      <div role="alert">
         {meError instanceof Error
           ? meError.message
           : overviewError instanceof Error
@@ -84,11 +84,15 @@ export default function Dashboard() {
           <ul className="card flex flex-col divide-y divide-line px-4">
             {overview.overdue.map((task) => (
               <li key={task.id} className="flex flex-col gap-0.5 py-3">
-                <Link className="font-medium" href={`/tasks/${task.id}`}>
+                <Link
+                  className="font-medium hover:underline"
+                  href={`/tasks/${task.id}`}
+                >
                   {task.name}
                 </Link>
-                <span className="text-sm text-muted">
-                  {task.projectName} · {task.priority} · {task.deadline}
+                <span className="flex flex-wrap items-center justify-between gap-1.5 text-sm text-muted">
+                  {task.projectName} · {task.priority} ·{' '}
+                  <DeadlineBadge deadline={task.deadline} />
                 </span>
               </li>
             ))}
@@ -106,11 +110,15 @@ export default function Dashboard() {
           <ul className="card flex flex-col divide-y divide-line px-4">
             {overview.upcoming.map((task) => (
               <li key={task.id} className="flex flex-col gap-0.5 py-3">
-                <Link className="font-medium" href={`/tasks/${task.id}`}>
+                <Link
+                  className="font-medium hover:underline"
+                  href={`/tasks/${task.id}`}
+                >
                   {task.name}
                 </Link>
-                <span className="text-sm text-muted">
-                  {task.projectName} · {task.priority} · {task.deadline}
+                <span className="flex flex-wrap items-center justify-between gap-1.5 text-sm text-muted">
+                  {task.projectName} · {task.priority} ·{' '}
+                  <DeadlineBadge deadline={task.deadline} />
                 </span>
               </li>
             ))}

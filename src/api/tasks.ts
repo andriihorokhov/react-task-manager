@@ -67,21 +67,6 @@ const buildCreateBody = (input: CreateTaskInput) => {
   return body;
 };
 
-const createTaskRequest = async (input: CreateTaskInput | string) => {
-  const payload = typeof input === 'string' ? { title: input } : input;
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(buildCreateBody(payload)),
-  });
-  throwIfNotOk(response, 'Failed to create task');
-
-  return (await response.json()) as Task;
-};
-
 const createProjectTaskRequest = async (
   input: CreateTaskInput,
   projectId: string,
@@ -171,6 +156,41 @@ const updateSubtaskCompleted = async (
   };
 };
 
+const createSubtaskRequest = async (taskId: string, name: string) => {
+  const response = await fetch(`${API_URL}/${taskId}/subtasks/manual`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(body?.error ?? 'Failed to add subtask');
+  }
+  return (await response.json()) as {
+    id: string;
+    name: string;
+    completed: boolean;
+  };
+};
+
+const deleteSubtaskRequest = async (taskId: string, subtaskId: string) => {
+  const response = await fetch(`${API_URL}/${taskId}/subtasks/${subtaskId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(body?.error ?? 'Failed to delete subtask');
+  }
+};
+
 const createSubtasksRequest = async (taskId: string) => {
   const response = await fetch(`${API_URL}/${taskId}/subtasks`, {
     method: 'POST',
@@ -231,12 +251,13 @@ const deleteTaskRequest = async (id: string) => {
 export {
   getTask,
   getTasks,
-  createTaskRequest,
   createProjectTaskRequest,
   updateTaskRequest,
   updateTaskTitle,
   updateTaskCompleted,
   updateSubtaskCompleted,
+  createSubtaskRequest,
+  deleteSubtaskRequest,
   createSubtasksRequest,
   getJobRequest,
   pollJob,

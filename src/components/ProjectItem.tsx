@@ -33,18 +33,24 @@ export default function ProjectItem({
     <div className="flex flex-col gap-4">
       {isEditMode ? (
         <div className="flex flex-col gap-2">
-          <input
-            className="field"
-            type="text"
-            value={editedName}
-            onChange={(e) => setEditedName(e.target.value)}
-          />
-          <textarea
-            className="field"
-            value={editedDescription}
-            onChange={(e) => setEditedDescription(e.target.value)}
-            rows={3}
-          />
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Name
+            <input
+              className="field"
+              type="text"
+              value={editedName}
+              onChange={(e) => setEditedName(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Description
+            <textarea
+              className="field"
+              value={editedDescription}
+              onChange={(e) => setEditedDescription(e.target.value)}
+              rows={3}
+            />
+          </label>
         </div>
       ) : (
         <>
@@ -135,10 +141,14 @@ export default function ProjectItem({
       </div>
 
       {updatingProjectError && (
-        <p className="text-sm text-danger">Error: {updatingProjectError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{updatingProjectError}</p>
+        </div>
       )}
       {deletingProjectError && (
-        <p className="text-sm text-danger">Error: {deletingProjectError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{deletingProjectError}</p>
+        </div>
       )}
     </div>
   );

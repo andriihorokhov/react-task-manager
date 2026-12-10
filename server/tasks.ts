@@ -103,6 +103,9 @@ const getTaskPrisma = async (userId: number, taskId: number) => {
       published: true,
       priority: true,
       deadline: true,
+      project: {
+        select: { id: true, name: true },
+      },
       subtasks: {
         orderBy: { id: 'asc' },
         select: {
@@ -144,10 +147,25 @@ const JOBS_PER_USER_PER_MINUTE = 5;
 const createSubtasksJobPrisma = async (userId: number, taskId: number) => {
   const task = await prisma.task.findFirst({
     where: { id: taskId, authorId: userId },
-    select: { id: true },
+    select: {
+      id: true,
+      _count: { select: { subtasks: true } },
+    },
   });
   if (!task) {
     return { ok: false as const, reason: 'not_found' as const };
+  }
+  if (task._count.subtasks > 0) {
+    return { ok: false as const, reason: 'exists' as const };
+  }
+  const inFlight = await prisma.job.count({
+    where: {
+      taskId,
+      status: { in: ['pending', 'running'] },
+    },
+  });
+  if (inFlight > 0) {
+    return { ok: false as const, reason: 'pending' as const };
   }
   const recentJobs = await prisma.job.count({
     where: {
@@ -218,6 +236,16 @@ const completeJobWithSubtasksPrisma = async (
   names: string[],
 ) => {
   return prisma.$transaction(async (tx) => {
+    const existing = await tx.subtask.count({ where: { taskId } });
+    if (existing > 0) {
+      return tx.job.update({
+        where: { id: jobId },
+        data: {
+          status: 'failed',
+          error: 'This task already has subtasks',
+        },
+      });
+    }
     await tx.subtask.createMany({
       data: names.map((name) => ({
         name,
@@ -265,29 +293,6 @@ const getTasksPrisma = async (
     },
   });
   return tasks;
-};
-const createTaskForUserPrisma = async (
-  userId: number,
-  title: string,
-  description?: string,
-  priority?: Priority,
-  deadline?: Date | null,
-) => {
-  const project = await prisma.project.findFirst({
-    where: { authorId: userId },
-    select: { id: true },
-  });
-  if (!project?.id) {
-    return null;
-  }
-  return createTaskPrisma(
-    userId,
-    title,
-    project.id,
-    description,
-    priority,
-    deadline,
-  );
 };
 const createTaskPrisma = async (
   userId: number,
@@ -404,6 +409,50 @@ const updateSubtaskPrisma = async (
       completed: true,
     },
   });
+};
+const createSubtaskPrisma = async (
+  userId: number,
+  taskId: number,
+  name: string,
+) => {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, authorId: userId },
+    select: { id: true },
+  });
+  if (!task) {
+    return null;
+  }
+  return prisma.subtask.create({
+    data: {
+      name,
+      taskId,
+      completed: false,
+    },
+    select: {
+      id: true,
+      name: true,
+      completed: true,
+    },
+  });
+};
+const deleteSubtaskPrisma = async (
+  userId: number,
+  taskId: number,
+  subtaskId: number,
+) => {
+  const subtask = await prisma.subtask.findFirst({
+    where: {
+      id: subtaskId,
+      taskId,
+      task: { authorId: userId },
+    },
+    select: { id: true },
+  });
+  if (!subtask) {
+    return null;
+  }
+  await prisma.subtask.delete({ where: { id: subtaskId } });
+  return true;
 };
 const deleteTaskPrisma = async (userId: number, taskId: number) => {
   const task = await prisma.task.findFirst({
@@ -578,10 +627,11 @@ export {
   failJobPrisma,
   completeJobWithSubtasksPrisma,
   getTasksPrisma,
-  createTaskForUserPrisma,
   createTaskPrisma,
   updateTaskPrisma,
   updateSubtaskPrisma,
+  createSubtaskPrisma,
+  deleteSubtaskPrisma,
   deleteTaskPrisma,
   registerUserPrisma,
   loginUserPrisma,

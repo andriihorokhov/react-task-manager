@@ -25,19 +25,25 @@ export default function ProjectForm({
   return (
     <>
       <form className="card flex flex-col gap-3 p-4" onSubmit={handleSubmit}>
-        <input
-          className="field"
-          type="text"
-          name="name"
-          placeholder="Project name"
-          required
-        />
-        <textarea
-          className="field"
-          name="description"
-          placeholder="Description"
-          rows={3}
-        />
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Name
+          <input
+            className="field"
+            type="text"
+            name="name"
+            placeholder="Project name"
+            required
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Description
+          <textarea
+            className="field"
+            name="description"
+            placeholder="Description"
+            rows={3}
+          />
+        </label>
         <Button
           children={creatingProject ? 'Creating...' : 'Create project'}
           type="submit"
@@ -46,8 +52,8 @@ export default function ProjectForm({
         />
       </form>
       {creatingProjectError && (
-        <div className="text-sm text-danger">
-          <p>Error: {creatingProjectError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{creatingProjectError}</p>
         </div>
       )}
     </>

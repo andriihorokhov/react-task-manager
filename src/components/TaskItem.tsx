@@ -29,6 +29,7 @@ function TaskItem({
   toggleCompleteLoading,
   toggleCompleteTaskError,
   toggleCompleteId,
+  rowRef,
   hidden = false, // default to false if not provided
 }: {
   task: TaskRow;
@@ -45,12 +46,15 @@ function TaskItem({
   toggleCompleteLoading: boolean;
   toggleCompleteTaskError: string | null;
   toggleCompleteId: string | null;
+  rowRef?: (node: HTMLLIElement | null) => void;
   hidden?: boolean;
 }) {
   const { listItem } = usePageMotion();
 
   return (
     <motion.li
+      ref={rowRef}
+      tabIndex={-1}
       layout={listItem.layout}
       variants={{
         hidden: listItem.hidden,
@@ -96,18 +100,18 @@ function TaskItem({
         ></Button>
       </div>
       {deletingTaskError && deletingId === task.id && (
-        <div className="text-sm text-danger">
-          <p>Error: {deletingTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{deletingTaskError}</p>
         </div>
       )}
       {editingTaskError && editingId === task.id && (
-        <div className="text-sm text-danger">
-          <p>Error: {editingTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{editingTaskError}</p>
         </div>
       )}
       {toggleCompleteTaskError && toggleCompleteId === task.id && (
-        <div className="text-sm text-danger">
-          <p>Error: {toggleCompleteTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{toggleCompleteTaskError}</p>
         </div>
       )}
     </motion.li>

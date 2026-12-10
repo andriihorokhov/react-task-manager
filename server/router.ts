@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import {
-  createTaskInFirstProject,
   createTask,
   getTask,
   createSubtasks,
+  createSubtask,
+  deleteSubtask,
   getJob,
   getTasks,
   getProjects,
@@ -26,6 +27,7 @@ import {
   getTokenMiddleware,
   rateLimitMiddleware,
   demoRateLimitMiddleware,
+  registerRateLimitMiddleware,
 } from './middleware.ts';
 import type { ErrorRequestHandler } from 'express';
 const router = Router();
@@ -40,13 +42,18 @@ router.delete('/projects/:id', getTokenMiddleware, deleteProject);
 router.get('/tasks', getTokenMiddleware, getTasks);
 router.get('/tasks/:id', getTokenMiddleware, getTask);
 router.post('/tasks/:id/subtasks', getTokenMiddleware, createSubtasks);
+router.post(
+  '/tasks/:taskId/subtasks/manual',
+  getTokenMiddleware,
+  createSubtask,
+);
 router.get('/tasks/:taskId/jobs/:id', getTokenMiddleware, getJob);
-router.post('/tasks', getTokenMiddleware, createTaskInFirstProject);
 router.post('/projects/:id/tasks', getTokenMiddleware, createTask);
 router.patch('/tasks/:id', getTokenMiddleware, updateTask);
 router.patch('/tasks/:taskId/subtasks/:id', getTokenMiddleware, updateSubtask);
+router.delete('/tasks/:taskId/subtasks/:id', getTokenMiddleware, deleteSubtask);
 router.delete('/tasks/:id', getTokenMiddleware, deleteTask);
-router.post('/register', registerUser);
+router.post('/register', registerRateLimitMiddleware, registerUser);
 router.post('/login', rateLimitMiddleware, loginUser);
 router.post('/logout', logoutUser);
 router.use(getErrorMiddleware as ErrorRequestHandler);

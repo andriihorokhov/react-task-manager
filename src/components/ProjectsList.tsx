@@ -8,7 +8,7 @@ export default function ProjectsList() {
   const { createProject, creatingProject, creatingProjectError } =
     useCreateProject();
   if (isLoading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
+  if (error) return <div role="alert">{error.message}</div>;
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>

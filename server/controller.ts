@@ -13,10 +13,11 @@ import {
   updateProjectPrisma,
   deleteProjectPrisma,
   createProjectPrisma,
-  createTaskForUserPrisma,
   createTaskPrisma,
   updateTaskPrisma,
   updateSubtaskPrisma,
+  createSubtaskPrisma,
+  deleteSubtaskPrisma,
   deleteTaskPrisma,
   registerUserPrisma,
   loginUserPrisma,
@@ -42,6 +43,9 @@ const createTaskSchema = z.object({
 });
 const updateSubtaskSchema = z.object({
   completed: z.boolean(),
+});
+const createSubtaskSchema = z.object({
+  name: z.string().trim().min(1).max(200),
 });
 const updateTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).optional(),
@@ -244,6 +248,8 @@ const getTask = async (req: Request, res: Response) => {
     completed: task.published,
     priority: task.priority,
     deadline: formatDeadline(task.deadline),
+    projectId: task.project.id.toString(),
+    projectName: task.project.name,
     subtasks: task.subtasks.map((subtask) => ({
       id: subtask.id.toString(),
       name: subtask.name,
@@ -262,8 +268,14 @@ const createSubtasks = async (req: Request, res: Response) => {
   if (!created.ok && created.reason === 'not_found') {
     return res.status(404).json({ error: 'Task not found' });
   }
-  if (!created.ok) {
+  if (!created.ok && created.reason === 'limited') {
     return res.status(429).json({ error: 'Too many job requests' });
+  }
+  if (!created.ok && created.reason === 'pending') {
+    return res.status(409).json({ error: 'A breakdown is already running' });
+  }
+  if (!created.ok) {
+    return res.status(409).json({ error: 'This task already has subtasks' });
   }
   res.status(202).json({ jobId: created.job.id.toString() });
   enqueueSubtasksJob(created.job.id);
@@ -318,30 +330,6 @@ const getTasks = async (req: Request, res: Response) => {
     projectName: task.project.name,
   }));
   res.status(200).json(TasksResponse);
-};
-const createTaskInFirstProject = async (req: Request, res: Response) => {
-  const user = (req as Request & { user?: { userId?: number } }).user;
-  if (!user?.userId) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  const task = createTaskSchema.parse(req.body);
-  const newTask = await createTaskForUserPrisma(
-    user.userId,
-    task.title,
-    task.description,
-    task.priority,
-    toDeadline(task.deadline),
-  );
-  if (!newTask) {
-    return res.status(404).json({ error: 'Project not found' });
-  }
-  res.status(201).json({
-    id: newTask.id.toString(),
-    title: newTask.name,
-    completed: newTask.published,
-    priority: newTask.priority,
-    deadline: formatDeadline(newTask.deadline),
-  });
 };
 const createTask = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -428,6 +416,36 @@ const updateSubtask = async (req: Request, res: Response) => {
     completed: subtask.completed,
   });
 };
+const createSubtask = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const taskId = parseInt(req.params.taskId as string, 10);
+  const body = createSubtaskSchema.parse(req.body);
+  const subtask = await createSubtaskPrisma(user.userId, taskId, body.name);
+  if (!subtask) {
+    return res.status(404).json({ error: 'Task not found' });
+  }
+  res.status(201).json({
+    id: subtask.id.toString(),
+    name: subtask.name,
+    completed: subtask.completed,
+  });
+};
+const deleteSubtask = async (req: Request, res: Response) => {
+  const user = (req as Request & { user?: { userId?: number } }).user;
+  if (!user?.userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const taskId = parseInt(req.params.taskId as string, 10);
+  const subtaskId = parseInt(req.params.id as string, 10);
+  const deleted = await deleteSubtaskPrisma(user.userId, taskId, subtaskId);
+  if (!deleted) {
+    return res.status(404).json({ error: 'Subtask not found' });
+  }
+  res.status(200).json({ message: 'Subtask deleted' });
+};
 const deleteTask = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
   if (!user?.userId) {
@@ -504,10 +522,11 @@ export {
   createSubtasks,
   getJob,
   getTasks,
-  createTaskInFirstProject,
   createTask,
   updateTask,
   updateSubtask,
+  createSubtask,
+  deleteSubtask,
   deleteTask,
   registerUser,
   loginUser,

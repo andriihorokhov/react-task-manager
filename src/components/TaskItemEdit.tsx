@@ -38,12 +38,15 @@ export default function TaskItemEdit({
   return (
     <>
       {isEditMode ? (
-        <input
-          className="field"
-          type="text"
-          value={editedTitle}
-          onChange={(e) => setEditedTitle(e.target.value)}
-        />
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Name
+          <input
+            className="field"
+            type="text"
+            value={editedTitle}
+            onChange={(e) => setEditedTitle(e.target.value)}
+          />
+        </label>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <Link

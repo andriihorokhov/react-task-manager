@@ -25,6 +25,18 @@ const Register = () => {
           body: JSON.stringify({ name, email, password }),
         },
       );
+      if (response.status === 429) {
+        let message = 'Too many requests, please try again later.';
+        try {
+          const errorData = (await response.json()) as { error?: string };
+          if (errorData.error) {
+            message = errorData.error;
+          }
+        } catch {
+          message = 'Too many requests, please try again later.';
+        }
+        throw new Error(message);
+      }
       if (!response.ok) {
         const errorData = await response.json();
         throw new Error(errorData.error || 'Failed to register');
@@ -40,32 +52,45 @@ const Register = () => {
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Register</h1>
       <form onSubmit={handleSubmit} className="card flex flex-col gap-3 p-5">
-        <input
-          type="text"
-          placeholder="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="field"
-        />
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="field"
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="field"
-        />
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Name
+          <input
+            type="text"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="field"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Email
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="field"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Password
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="field"
+          />
+        </label>
         <Button variant="primary" type="submit">
           Register
         </Button>
         {loading && <p className="text-sm text-muted">Loading...</p>}
-        {error && <p className="text-sm text-danger">Error: {error}</p>}
+        {error && (
+          <div className="text-sm text-danger" role="alert">
+            <p>{error}</p>
+          </div>
+        )}
       </form>
       <p className="text-center text-sm text-muted">
         Have an account?{' '}

@@ -2,6 +2,7 @@ import type { Task, TaskStatus } from '../types';
 import TaskItem from './TaskItem';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePageMotion } from '../lib/pageMotion';
+import { useEffect, useRef, useState } from 'react';
 
 function TaskList({
   tasks,
@@ -25,7 +26,7 @@ function TaskList({
   showProject,
 }: {
   tasks: Task[];
-  deleteTask: (id: string) => void;
+  deleteTask: (id: string) => void | Promise<boolean | void>;
   toggleComplete: (id: string) => void;
   editTask: (id: string, title: string) => Promise<boolean>;
   filter: TaskStatus;
@@ -45,6 +46,32 @@ function TaskList({
   showProject?: boolean;
 }) {
   const { disabled } = usePageMotion();
+  const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+
+  const handleDelete = async (id: string) => {
+    const index = tasks.findIndex((task) => task.id === id);
+    const remaining = tasks.filter((task) => task.id !== id);
+    const nextId = remaining[index]?.id ?? remaining[index - 1]?.id ?? 'empty';
+    const deleted = await deleteTask(id);
+    if (deleted === false) return;
+    setFocusId(nextId);
+  };
+
+  useEffect(() => {
+    if (!focusId) return;
+    if (focusId === 'empty') {
+      if (tasks.length > 0 || !emptyRef.current) return;
+      emptyRef.current.focus({ focusVisible: true });
+      setFocusId(null);
+      return;
+    }
+    const row = rowRefs.current.get(focusId);
+    if (!tasks.some((task) => task.id === focusId) || !row) return;
+    row.focus({ focusVisible: true });
+    setFocusId(null);
+  }, [focusId, tasks]);
 
   if (loading) {
     return (
@@ -55,8 +82,11 @@ function TaskList({
   }
   if (error) {
     return (
-      <div className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
-        <p>Error: {error}</p>
+      <div
+        className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger"
+        role="alert"
+      >
+        <p>{error}</p>
       </div>
     );
   }
@@ -67,7 +97,11 @@ function TaskList({
         Tasks
       </h2>
       {tasks.length === 0 ? (
-        <div className="card px-4 py-6 text-sm text-muted">
+        <div
+          ref={emptyRef}
+          tabIndex={-1}
+          className="card px-4 py-6 text-sm text-muted"
+        >
           <p>
             {filter !== 'all' || search.trim() !== ''
               ? 'No tasks found.'
@@ -91,7 +125,7 @@ function TaskList({
                 key={task.id}
                 task={task}
                 showProject={showProject}
-                deleteTask={deleteTask}
+                deleteTask={handleDelete}
                 toggleComplete={toggleComplete}
                 editTask={editTask}
                 deletingTask={deletingTask}
@@ -103,6 +137,13 @@ function TaskList({
                 toggleCompleteLoading={toggleCompleteLoading}
                 toggleCompleteTaskError={toggleCompleteTaskError}
                 toggleCompleteId={toggleCompleteId}
+                rowRef={(node) => {
+                  if (node) {
+                    rowRefs.current.set(task.id, node);
+                    return;
+                  }
+                  rowRefs.current.delete(task.id);
+                }}
               />
             ))}
           </AnimatePresence>

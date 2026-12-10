@@ -42,28 +42,47 @@ export default function TaskForm({
   return (
     <>
       <form className="card flex flex-col gap-3 p-4" onSubmit={handleSubmit}>
-        <input
-          className="field"
-          type="text"
-          name="title"
-          placeholder="Add a new task"
-          required
-        />
-        <textarea
-          className="field"
-          name="description"
-          placeholder="Description"
-          rows={2}
-        />
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Name
+          <input
+            className="field"
+            type="text"
+            name="title"
+            placeholder="Add a new task"
+            required
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Description
+          <textarea
+            className="field"
+            name="description"
+            placeholder="Description"
+            rows={2}
+          />
+        </label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <select className="field" name="priority" defaultValue="medium">
-            {priorities.map((priority) => (
-              <option key={priority} value={priority}>
-                {priority}
-              </option>
-            ))}
-          </select>
-          <input className="field" type="date" name="deadline" />
+          <div className="flex flex-col gap-1">
+            <label className="text-sm text-muted" htmlFor="task-priority">
+              Priority
+            </label>
+            <select
+              id="task-priority"
+              className="field"
+              name="priority"
+              defaultValue="medium"
+            >
+              {priorities.map((priority) => (
+                <option key={priority} value={priority}>
+                  {priority}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Deadline
+            <input className="field" type="date" name="deadline" />
+          </label>
         </div>
         <Button
           children={creatingTask ? 'Creating...' : 'Add'}
@@ -73,8 +92,8 @@ export default function TaskForm({
         />
       </form>
       {creatingTaskError && (
-        <div className="text-sm text-danger">
-          <p>Error: {creatingTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{creatingTaskError}</p>
         </div>
       )}
     </>

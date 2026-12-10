@@ -53,12 +53,14 @@ const registerUser = async (
   email: string,
   server: Server,
   name: string = 'Test User',
+  headers: Record<string, string> = {},
 ) => {
   const address = server.address() as AddressInfo;
   return await fetch(`http://127.0.0.1:${address.port}/register`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...headers,
     },
     body: JSON.stringify({
       email: email,
@@ -249,6 +251,50 @@ describe('Tasks API', () => {
       server.close();
     }
   });
+  it('the eleventh register in an hour from one address is rejected', async () => {
+    const server = app.default.listen(0);
+    const emails: string[] = [];
+    try {
+      const statuses: number[] = [];
+      let blockedBody: { error?: string } = {};
+      for (let call = 0; call < 11; call++) {
+        const email = `register-limit-${call}@test.com`;
+        emails.push(email);
+        const response = await registerUser(email, server, 'Test User', {
+          'x-register-bucket': 'limit',
+        });
+        statuses.push(response.status);
+        if (response.status === 429) {
+          blockedBody = (await response.json()) as { error?: string };
+        }
+      }
+      assert.deepEqual(
+        statuses,
+        [201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 429],
+      );
+      assert.equal(
+        blockedBody.error,
+        'Too many requests, please try again later.',
+      );
+      const otherEmail = 'register-limit-other@test.com';
+      emails.push(otherEmail);
+      const other = await registerUser(otherEmail, server, 'Test User', {
+        'x-register-bucket': 'other',
+      });
+      assert.equal(other.status, 201);
+      const login = await loginUser('register-limit-0@test.com', server);
+      assert.equal(login.status, 200);
+    } finally {
+      for (const email of emails) {
+        await prisma.user.deleteMany({
+          where: {
+            email: email,
+          },
+        });
+      }
+      server.close();
+    }
+  });
   // login user
   it('should login a user', async () => {
     const server = app.default.listen(0);
@@ -395,15 +441,18 @@ describe('Tasks API', () => {
       const cookie = loginResponse.headers
         .get('Set-Cookie')
         ?.split(';')[0] as string;
-      const response = await fetch(`http://127.0.0.1:${address.port}/tasks`, {
-        credentials: 'include',
-        headers: {
-          Cookie: cookie,
-          'Content-Type': 'application/json',
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/projects/1/tasks`,
+        {
+          credentials: 'include',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ title: 123 }),
+          method: 'POST',
         },
-        body: JSON.stringify({ title: 123 }),
-        method: 'POST',
-      });
+      );
       assert.equal(response.status, 400);
       const responseData = (await response.json()) as { message: string };
       assert.equal(responseData.message, 'Invalid request body');
@@ -1325,11 +1374,15 @@ describe('Tasks API', () => {
         id: string;
         name: string;
         completed: boolean;
+        projectId: string;
+        projectName: string;
         subtasks: { id: string; name: string; completed: boolean }[];
       };
       assert.equal(body.id, task.id.toString());
       assert.equal(body.name, 'Test Task');
       assert.equal(body.completed, false);
+      assert.equal(body.projectId, project.id.toString());
+      assert.equal(body.projectName, project.name);
       assert.deepEqual(
         body.subtasks.map((subtask) => ({
           name: subtask.name,
@@ -1552,6 +1605,104 @@ describe('Tasks API', () => {
       server.close();
     }
   });
+  it('a second breakdown is refused and a hand-written subtask can be removed', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    let ownerId: number | undefined;
+    let otherId: number | undefined;
+    let projectId: number | undefined;
+    try {
+      await registerUser('test-manual-subtask-owner@test.com', server);
+      await registerUser('test-manual-subtask-other@test.com', server);
+      const owner = await prisma.user.findUnique({
+        where: { email: 'test-manual-subtask-owner@test.com' },
+      });
+      const other = await prisma.user.findUnique({
+        where: { email: 'test-manual-subtask-other@test.com' },
+      });
+      if (!owner || !other) {
+        throw new Error('User not found');
+      }
+      ownerId = owner.id;
+      otherId = other.id;
+      const project = await createProject(owner.id);
+      projectId = project.id;
+      const task = await createTask(owner.id, project.id);
+      const loginResponse = await loginUser(
+        'test-manual-subtask-owner@test.com',
+        server,
+      );
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const created = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks/manual`,
+        {
+          method: 'POST',
+          headers: {
+            Cookie: cookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name: 'Call the client' }),
+        },
+      );
+      assert.equal(created.status, 201);
+      const createdBody = (await created.json()) as {
+        id: string;
+        name: string;
+      };
+      assert.equal(createdBody.name, 'Call the client');
+      const second = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks`,
+        {
+          method: 'POST',
+          headers: { Cookie: cookie },
+        },
+      );
+      assert.equal(second.status, 409);
+      const secondBody = (await second.json()) as { error: string };
+      assert.equal(secondBody.error, 'This task already has subtasks');
+      assert.equal(
+        await prisma.subtask.count({ where: { taskId: task.id } }),
+        1,
+      );
+      const otherLogin = await loginUser(
+        'test-manual-subtask-other@test.com',
+        server,
+      );
+      const otherCookie = otherLogin.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const foreignDelete = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks/${createdBody.id}`,
+        {
+          method: 'DELETE',
+          headers: { Cookie: otherCookie },
+        },
+      );
+      assert.equal(foreignDelete.status, 404);
+      const removed = await fetch(
+        `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks/${createdBody.id}`,
+        {
+          method: 'DELETE',
+          headers: { Cookie: cookie },
+        },
+      );
+      assert.equal(removed.status, 200);
+      assert.equal(
+        await prisma.subtask.count({ where: { taskId: task.id } }),
+        0,
+      );
+    } finally {
+      if (projectId !== undefined && ownerId !== undefined) {
+        await deleteProjectAndUser(projectId, ownerId);
+      }
+      if (otherId !== undefined) {
+        await prisma.user.delete({ where: { id: otherId } });
+      }
+      server.close();
+    }
+  });
   it('the sixth job in a minute is rejected for that user', async () => {
     const server = app.default.listen(0);
     const address = server.address() as AddressInfo;
@@ -1577,7 +1728,11 @@ describe('Tasks API', () => {
       projectId = project.id;
       const otherProject = await createProject(other.id);
       otherProjectId = otherProject.id;
-      const task = await createTask(owner.id, project.id);
+      const taskIds: number[] = [];
+      for (let index = 0; index < 6; index++) {
+        const task = await createTask(owner.id, project.id);
+        taskIds.push(task.id);
+      }
       const otherTask = await createTask(other.id, otherProject.id);
       const loginResponse = await loginUser(
         'test-job-limit-owner@test.com',
@@ -1587,9 +1742,9 @@ describe('Tasks API', () => {
         .get('Set-Cookie')
         ?.split(';')[0] as string;
       const statuses: number[] = [];
-      for (let call = 0; call < 6; call++) {
+      for (const taskId of taskIds) {
         const response = await fetch(
-          `http://127.0.0.1:${address.port}/tasks/${task.id}/subtasks`,
+          `http://127.0.0.1:${address.port}/tasks/${taskId}/subtasks`,
           {
             method: 'POST',
             headers: { Cookie: cookie },
@@ -1598,7 +1753,7 @@ describe('Tasks API', () => {
         statuses.push(response.status);
       }
       const jobCount = await prisma.job.count({
-        where: { taskId: task.id },
+        where: { task: { authorId: owner.id } },
       });
       assert.deepEqual(statuses, [202, 202, 202, 202, 202, 429]);
       assert.equal(jobCount, 5);

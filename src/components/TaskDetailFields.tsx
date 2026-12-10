@@ -56,36 +56,54 @@ export default function TaskDetailFields({
     <div className="flex flex-col gap-3">
       {isEditMode ? (
         <>
-          <input
-            className="field"
-            type="text"
-            value={editedName}
-            onChange={(e) => setEditedName(e.target.value)}
-          />
-          <textarea
-            className="field"
-            value={editedDescription}
-            onChange={(e) => setEditedDescription(e.target.value)}
-            rows={3}
-            placeholder="Description"
-          />
-          <select
-            className="field"
-            value={editedPriority}
-            onChange={(e) => setEditedPriority(e.target.value as Priority)}
-          >
-            {priorities.map((priority) => (
-              <option key={priority} value={priority}>
-                {priority}
-              </option>
-            ))}
-          </select>
-          <input
-            className="field"
-            type="date"
-            value={editedDeadline}
-            onChange={(e) => setEditedDeadline(e.target.value)}
-          />
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Name
+            <input
+              className="field"
+              type="text"
+              value={editedName}
+              onChange={(e) => setEditedName(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Description
+            <textarea
+              className="field"
+              value={editedDescription}
+              onChange={(e) => setEditedDescription(e.target.value)}
+              rows={3}
+              placeholder="Description"
+            />
+          </label>
+          <div className="flex flex-col gap-1">
+            <label
+              className="text-sm text-muted"
+              htmlFor="task-detail-priority"
+            >
+              Priority
+            </label>
+            <select
+              id="task-detail-priority"
+              className="field"
+              value={editedPriority}
+              onChange={(e) => setEditedPriority(e.target.value as Priority)}
+            >
+              {priorities.map((priority) => (
+                <option key={priority} value={priority}>
+                  {priority}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Deadline
+            <input
+              className="field"
+              type="date"
+              value={editedDeadline}
+              onChange={(e) => setEditedDeadline(e.target.value)}
+            />
+          </label>
           <Button
             variant="tertiary"
             type="button"
@@ -144,7 +162,9 @@ export default function TaskDetailFields({
         )}
       </div>
       {updatingTaskError && (
-        <p className="text-sm text-danger">Error: {updatingTaskError}</p>
+        <div className="text-sm text-danger" role="alert">
+          <p>{updatingTaskError}</p>
+        </div>
       )}
     </div>
   );

@@ -30,6 +30,8 @@ type CreateTaskInput = {
 
 type TaskWithSubtasks = {
   id: string;
+  projectId: string;
+  projectName: string;
   name: string;
   description: string;
   completed: boolean;

@@ -26,6 +26,27 @@ const demoLimiter = rateLimit({
   },
 });
 
+const isTestRun = () => process.env.npm_lifecycle_event === 'test';
+
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { error: 'Too many requests, please try again later.' },
+  skip: (req) => {
+    if (!isTestRun()) {
+      return false;
+    }
+    return !req.header('x-register-bucket');
+  },
+  keyGenerator: (req) => {
+    const bucket = req.header('x-register-bucket');
+    if (isTestRun() && bucket) {
+      return bucket;
+    }
+    return ipKeyGenerator(req.ip ?? '');
+  },
+});
+
 export const rateLimitMiddleware = (
   req: Request,
   res: Response,
@@ -40,6 +61,14 @@ export const demoRateLimitMiddleware = (
   next: NextFunction,
 ) => {
   demoLimiter(req, res, next);
+};
+
+export const registerRateLimitMiddleware = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  registerLimiter(req, res, next);
 };
 
 const getErrorMiddleware = (
