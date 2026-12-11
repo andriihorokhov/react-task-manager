@@ -72,6 +72,37 @@ const issuePasswordReset = async (email: string) => {
   }
 };
 
+const inFlight = new Set<Promise<void>>();
+
+const logResetFailure = (error: unknown) => {
+  if (process.env.npm_lifecycle_event === 'test') {
+    return;
+  }
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      event: 'password_reset_failed',
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  );
+};
+
+const queuePasswordReset = (email: string) => {
+  const run: Promise<void> = new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  })
+    .then(() => issuePasswordReset(email))
+    .catch(logResetFailure)
+    .finally(() => {
+      inFlight.delete(run);
+    });
+  inFlight.add(run);
+};
+
+const passwordResetsSettled = async () => {
+  await Promise.all(inFlight);
+};
+
 const applyPasswordReset = async (token: string, password: string) => {
   const tokenHash = hashToken(token);
   const row = await prisma.passwordReset.findUnique({ where: { tokenHash } });
@@ -99,4 +130,9 @@ const applyPasswordReset = async (token: string, password: string) => {
   });
 };
 
-export { resetEmailsFor, issuePasswordReset, applyPasswordReset };
+export {
+  resetEmailsFor,
+  queuePasswordReset,
+  passwordResetsSettled,
+  applyPasswordReset,
+};

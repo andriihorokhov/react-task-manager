@@ -32,7 +32,7 @@ import {
   setAuthCookies,
   startSession,
 } from './session.ts';
-import { applyPasswordReset, issuePasswordReset } from './passwordReset.ts';
+import { applyPasswordReset, queuePasswordReset } from './passwordReset.ts';
 const formatDeadline = (deadline: Date | null) => {
   if (!deadline) return null;
   return deadline.toISOString().slice(0, 10);
@@ -575,8 +575,8 @@ const logoutUser = async (req: Request, res: Response) => {
 };
 const requestPasswordReset = async (req: Request, res: Response) => {
   const { email } = requestPasswordResetSchema.parse(req.body);
-  await issuePasswordReset(email);
   res.status(200).json({ message: passwordResetMessage });
+  queuePasswordReset(email);
 };
 const resetPassword = async (req: Request, res: Response) => {
   const { token, password } = resetPasswordSchema.parse(req.body);

@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'node:net';
 import prisma from './db.ts';
-import { resetEmailsFor } from './passwordReset.ts';
+import { passwordResetsSettled, resetEmailsFor } from './passwordReset.ts';
 import { LIMIT_REACHED, MODEL_TIMEOUT, runSubtasksJob } from './worker.ts';
 const app = await import('./app.ts');
 
@@ -2082,12 +2082,52 @@ describe('Tasks API', () => {
       const body = (await response.json()) as { message?: string };
       assert.equal(response.status, 200);
       assert.equal(body.message, message);
+      await passwordResetsSettled();
       assert.equal(resetEmailsFor(email).length, 0);
       const rows = await prisma.passwordReset.count({
         where: { user: { email } },
       });
       assert.equal(rows, 0);
     } finally {
+      server.close();
+    }
+  });
+
+  it('answers 200 for an existing email even when the mail cannot be sent', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-reset-send-fails@test.com';
+    const message =
+      'If an account exists for that email, a reset link is on its way.';
+    const origin = process.env.CORS_ORIGIN;
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      delete process.env.CORS_ORIGIN;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/password-reset`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        },
+      );
+      const body = (await response.json()) as { message?: string };
+      assert.equal(response.status, 200);
+      assert.equal(body.message, message);
+      await passwordResetsSettled();
+      assert.equal(resetEmailsFor(email).length, 0);
+      const rows = await prisma.passwordReset.count({
+        where: { user: { email } },
+      });
+      assert.equal(rows, 0);
+    } finally {
+      if (origin === undefined) {
+        delete process.env.CORS_ORIGIN;
+      } else {
+        process.env.CORS_ORIGIN = origin;
+      }
+      await prisma.user.deleteMany({ where: { email } });
       server.close();
     }
   });
@@ -2122,8 +2162,10 @@ describe('Tasks API', () => {
       const firstBody = (await firstRequest.json()) as { message?: string };
       assert.equal(firstRequest.status, 200);
       assert.equal(firstBody.message, message);
+      await passwordResetsSettled();
       const secondRequest = await requestReset();
       assert.equal(secondRequest.status, 200);
+      await passwordResetsSettled();
       const mails = resetEmailsFor(email);
       assert.equal(mails.length, 2);
       const firstTokenRaw = new URL(mails[0].url).searchParams.get('token');
@@ -2262,6 +2304,7 @@ describe('Tasks API', () => {
         'Too many requests, please try again later.',
       );
     } finally {
+      await passwordResetsSettled();
       for (const email of emails) {
         await prisma.user.deleteMany({ where: { email } });
       }
