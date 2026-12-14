@@ -9,7 +9,6 @@ export function usePageMotion() {
     page: {
       initial: disabled ? false : { opacity: 0, y: 10 },
       animate: { opacity: 1, y: 0 },
-      exit: disabled ? undefined : { opacity: 0, y: 10 },
       transition: disabled ? { duration: 0 } : { duration: 0.2 },
     },
     listItem: {

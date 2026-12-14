@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { usePageMotion } from '../lib/pageMotion';
 import AppNav from './AppNav';
 import MobileNavDrawer from './MobileNavDrawer';
@@ -54,15 +54,13 @@ export default function AppShell({
         </header>
 
         <main className="mx-auto w-full max-w-2xl px-4 py-6 md:py-8">
-          <AnimatePresence mode="wait">
-            <motion.div
-              className="flex flex-col gap-6"
-              key={pathname}
-              {...pageMotion.page}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            className="flex flex-col gap-6"
+            key={pathname}
+            {...pageMotion.page}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 
