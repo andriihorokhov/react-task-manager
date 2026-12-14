@@ -31,3 +31,6 @@ prisma/generated
 *.njsproj
 *.sln
 *.sw?
+
+# Personal notes
+/STACK.md
