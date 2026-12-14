@@ -84,14 +84,23 @@ const startSession = async (res: Response, userId: number) => {
 const rotateSession = async (refreshRaw: string) => {
   const tokenHash = hashRefresh(refreshRaw);
   const current = await prisma.session.findUnique({ where: { tokenHash } });
-  if (!current || current.expiresAt <= new Date()) {
+  if (!current) {
+    // A token one rotation old came back: two holders share this session, so it ends.
+    await prisma.session.deleteMany({ where: { previousHash: tokenHash } });
+    return null;
+  }
+  if (current.expiresAt <= new Date()) {
     return null;
   }
   const nextRaw = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + refreshMaxAge);
   const updated = await prisma.session.updateMany({
     where: { id: current.id, tokenHash },
-    data: { tokenHash: hashRefresh(nextRaw), expiresAt },
+    data: {
+      tokenHash: hashRefresh(nextRaw),
+      previousHash: tokenHash,
+      expiresAt,
+    },
   });
   if (updated.count !== 1) {
     return null;

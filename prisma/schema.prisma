@@ -82,6 +82,7 @@ model Session {
     id        Int      @id @default(autoincrement())
     createdAt DateTime @default(now())
     tokenHash String   @unique
+    previousHash String? @unique
     expiresAt DateTime
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     userId    Int

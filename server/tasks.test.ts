@@ -1986,39 +1986,79 @@ describe('Tasks API', () => {
     }
   });
 
-  it('rejects a refresh token that was already used', async () => {
+  it('a reused refresh token ends its session', async () => {
     const server = app.default.listen(0);
     const address = server.address() as AddressInfo;
     const email = 'test-session-rotate@test.com';
+    const cookieValue = (response: Response, name: string) =>
+      response.headers
+        .getSetCookie()
+        .find((line) => line.startsWith(`${name}=`))
+        ?.split(';')[0]
+        .slice(name.length + 1) ?? '';
+    const refreshWith = (raw: string) =>
+      fetch(`http://127.0.0.1:${address.port}/refresh`, {
+        method: 'POST',
+        headers: { Cookie: `refresh=${raw}` },
+      });
     try {
       const registered = await registerUser(email, server);
       assert.equal(registered.status, 201);
       const loginResponse = await loginUser(email, server);
-      const refresh = loginResponse.headers
-        .getSetCookie()
-        .find((line) => line.startsWith('refresh='));
-      const refreshRaw = refresh?.split(';')[0].slice('refresh='.length) ?? '';
-      const first = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
-        method: 'POST',
-        headers: { Cookie: `refresh=${refreshRaw}` },
-      });
+      const oldRaw = cookieValue(loginResponse, 'refresh');
+      const first = await refreshWith(oldRaw);
       assert.equal(first.status, 200);
-      const reused = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
-        method: 'POST',
-        headers: { Cookie: `refresh=${refreshRaw}` },
-      });
+      const newRaw = cookieValue(first, 'refresh');
+      const newToken = cookieValue(first, 'token');
+
+      const reused = await refreshWith(oldRaw);
       assert.equal(reused.status, 401);
-      const nextRaw =
-        first.headers
-          .getSetCookie()
-          .find((line) => line.startsWith('refresh='))
-          ?.split(';')[0]
-          .slice('refresh='.length) ?? '';
-      const rotated = await fetch(`http://127.0.0.1:${address.port}/refresh`, {
-        method: 'POST',
-        headers: { Cookie: `refresh=${nextRaw}` },
+
+      const rotated = await refreshWith(newRaw);
+      assert.equal(rotated.status, 401);
+      const me = await fetch(`http://127.0.0.1:${address.port}/me`, {
+        headers: { Cookie: `token=${newToken}` },
       });
-      assert.equal(rotated.status, 200);
+      assert.equal(me.status, 401);
+      const user = await prisma.user.findUnique({ where: { email } });
+      const sessions = await prisma.session.count({
+        where: { userId: user?.id },
+      });
+      assert.equal(sessions, 0);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+      server.close();
+    }
+  });
+
+  it('a reused refresh token leaves the other browser signed in', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    const email = 'test-session-reuse-other@test.com';
+    const cookieValue = (response: Response, name: string) =>
+      response.headers
+        .getSetCookie()
+        .find((line) => line.startsWith(`${name}=`))
+        ?.split(';')[0]
+        .slice(name.length + 1) ?? '';
+    const refreshWith = (raw: string) =>
+      fetch(`http://127.0.0.1:${address.port}/refresh`, {
+        method: 'POST',
+        headers: { Cookie: `refresh=${raw}` },
+      });
+    try {
+      const registered = await registerUser(email, server);
+      assert.equal(registered.status, 201);
+      const firstLogin = await loginUser(email, server);
+      const secondLogin = await loginUser(email, server);
+      const firstRaw = cookieValue(firstLogin, 'refresh');
+      const secondRaw = cookieValue(secondLogin, 'refresh');
+
+      assert.equal((await refreshWith(firstRaw)).status, 200);
+      assert.equal((await refreshWith(firstRaw)).status, 401);
+
+      const other = await refreshWith(secondRaw);
+      assert.equal(other.status, 200);
     } finally {
       await prisma.user.deleteMany({ where: { email } });
       server.close();
