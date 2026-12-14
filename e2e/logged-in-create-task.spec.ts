@@ -21,7 +21,9 @@ test('logged in, created a task', async ({ page }) => {
   await page.getByPlaceholder('Email').fill(email);
   await page.getByPlaceholder('Password').fill(password);
   await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page.getByRole('link', { name: 'Projects' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Projects', exact: true }),
+  ).toBeVisible();
 
   await page.goto('/projects');
   await page.getByPlaceholder('Project name').fill(projectName);
