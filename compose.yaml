@@ -1,6 +1,8 @@
 services:
   api:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
     ports:
       - '3002:3001'
     environment:
