@@ -1,99 +1,109 @@
 # Technical decisions
 
-## Styling: Tailwind CSS (not CSS Modules)
+Each decision has three parts: what was chosen, why, and what it costs. The first ten are the ones the project walkthrough defends. The rest are smaller choices that a reviewer will still see in the code.
 
-Task Manager uses **Tailwind**. I already have production SCSS; CSS Modules would mostly repeat that model (files + class names, plus hashing). The gap is reading and changing **utility classes** — common in React / Next codebases and in AI-generated UI.
+## The ten that the walkthrough defends
 
-**Not using:** CSS Modules in this repo (understood from the course: they exist to scope class names). **Not using:** styled-components.
+### 1. The page and the API on one registrable domain
 
-Setup and a few components get utilities; this is not a pixel-perfect design pass.
+**Decision:** the page is `tasks.horokhov.dev`, the API is `tasks-api.horokhov.dev`. Both cookies are `HttpOnly`, `Secure` and `SameSite=Lax`.
 
-**How:** Tailwind **v4**. CSS entry: `@import "tailwindcss"` in `src/index.css`. Next loads it through `@tailwindcss/postcss` in `postcss.config.mjs`. The Vite plugin is still installed; `next dev` does not run it. Needs **Node 20+** (`nvm use 24` in this project).
+**Why:** two hosts under one registrable domain are the same site for the browser, so the auth cookies count as first-party. On two default `*.up.railway.app` hosts they would be cross-site: the cookies would need `SameSite=None`, and browsers that block third-party cookies would drop them.
 
-## Routing: Next.js App Router (not React Router)
+**Cost:** a domain to buy and keep. The two hosts are still different origins, so the API needs CORS with credentials, locked to `CORS_ORIGIN`, and the browser sends a preflight before JSON requests.
 
-The same three URLs used to be a `createBrowserRouter` config. They are files now.
+### 2. A private copy of the sample data for every demo visitor
 
-| URL           | File                          |
-| ------------- | ----------------------------- |
-| `/`           | `src/app/page.tsx`            |
-| `/tasks`      | `src/app/tasks/page.tsx`      |
-| `/tasks/[id]` | `src/app/tasks/[id]/page.tsx` |
+**Decision:** **Try the demo** creates a fresh user `demo-<random>@example.com` with four sample projects, signs them in and starts a normal session. Demo users older than 24 hours are deleted the next time anyone starts a demo.
 
-`src/app/layout.tsx` is the document (`<html>`, `<body>`). The nested page arrives as `children`, which is what `Outlet` used to be. The nav is `Link` from `next/link`. The active link is `usePathname()` compared to the href, so `/tasks/1` does not mark Tasks active.
+**Why:** a shared demo account would show one visitor's edits and deletions to the next one, and someone could empty it. A copy per visitor is safe to break.
 
-`npm run dev` and `npm run build` both run Next. Vite's `index.html` and `src/main.tsx` are not that build.
+**Cost:** every click writes a user, projects and tasks to the production database. The cleanup runs only when a demo starts, so old copies stay until then. `POST /demo` is limited to 5 a minute per IP to keep a script from filling the database.
 
-## The task list stays in Query
+### 3. Subtasks from Gemini as a job: 202, then polling
 
-`useTasks` still owns the list: `useQuery` with the key `['tasks']`, and create, edit, toggle, and delete through `useMutation`. Those calls go to `src/api/tasks.ts`, which fetches `http://localhost:3001/tasks`.
+**Decision:** `POST /tasks/:id/subtasks` stores a `Job` row and answers `202` with its id at once. The model runs after the response. The page asks `GET /tasks/:id/jobs/:jobId` every 500 ms until the job is `completed` or `failed`, for at most 45 seconds.
 
-The dashboard, `/tasks`, and `/tasks/[id]` each call `useTasks`, so they share one cache entry. A fetch inside `page.tsx` would be a second source for the same rows. Server actions are not used. `TaskForm` still submits with `onSubmit`.
+**Why:** the model takes several seconds and can time out. Holding the HTTP request open that long breaks on proxy timeouts and leaves the user with nothing to show. A `Job` row also gives a place for the status and the error, and lets the server refuse a second breakdown while one is running (`409`).
 
-## Which files are client
+**Cost:** polling sends up to 90 small requests per breakdown. The job runs inside the API process (`setImmediate`), not in a separate worker: if the process restarts mid-job, the row stays `running` and that task answers `409` until the row is cleared. A real queue or a sweep of stale jobs would fix it. The model call has a 20-second timeout and one retry; a daily limit (`429` from Gemini) fails the job at once. One user can start 5 jobs a minute.
 
-`"use client"` is on a file that a server component imports directly and that uses hooks or motion.
+### 4. Short access token plus a revocable session
 
-| File                            | Why it cannot be a server component                |
-| ------------------------------- | -------------------------------------------------- |
-| `src/app/providers.tsx`         | `useState` holds one `QueryClient` for the browser |
-| `src/components/Layout.tsx`     | `usePathname`, `AnimatePresence`                   |
-| `src/components/Dashboard.tsx`  | `useTasks`                                         |
-| `src/App.tsx`                   | `useTasks`, `useSearchParams`, `useRouter`         |
-| `src/components/TaskDetail.tsx` | `useTasks`, `useParams`                            |
-| `src/app/error.tsx`             | Next requires this file to be a client component   |
+**Decision:** the access token is a JWT that lives 15 minutes in the `token` cookie. The refresh token is a random string in the `refresh` cookie for 7 days, sent only to the path `/refresh`. The `Session` table stores only its SHA-256 hash. The auth middleware checks the JWT signature **and** that its `Session` row still exists.
 
-`src/app/layout.tsx` and the three `page.tsx` files stay server components. They only render the client files above.
+**Why:** a JWT on its own cannot be revoked. It is valid until `exp`, whatever happens on the server. With the `Session` check, logout and a password reset take effect on the next request, not 15 minutes later. Hashing means a leaked database does not hand out working refresh tokens.
 
-`TaskList`, `TaskItem`, `TaskItemEdit`, `TaskForm`, and `FilterButtons` use state, clicks, or motion and have no directive of their own. They are imported from `App` or `TaskDetail`, which are already client components.
+**Cost:** every authenticated request reads the database, so the main selling point of a JWT, no lookup, is gone. The JWT still carries the user id and expiry without a second query.
 
-окремий Express це процес який окремо від застосунку next тому що ми робитимемом бекенд окремо на node експрес лежить, покладемо в папку server в корені поруч з src. для цього застосунку route handlers теж вистачило б
+### 5. Refresh token rotation with reuse detection
 
-таблиці:
-users: id name email(унікальний) password
-projects: id name description user_id(посилається на таблицю users)
-tasks: id name description project_id(посилається на таблицю projects) user_id(посилається на таблицю users)
+**Decision:** every `/refresh` issues a new refresh token and moves the old hash to `previousHash`. If a token arrives that is not in `tokenHash` but is in `previousHash`, two holders share the session, and the server deletes that session. Other sessions of the user stay.
 
-всі колонки обовязкові
+**Why:** with plain rotation, a thief who refreshes first keeps the session and the real user is silently logged out. With reuse detection, the real user's next refresh ends the thief's session too.
 
-коли роект видаляють то всі задачі цьго проекту теж видаляються
+**Cost:** it only works if the real user comes back, and it sees only one rotation back: after two rotations by the thief, the user's old token matches nothing and gets a plain `401`, while the thief stays. Two tabs refreshing at the same moment look like theft and log the browser out. The client mitigates this with one shared refresh promise (`refreshInFlight`). The full fix is a table of every used hash per session.
 
-id в таблицях - первинний ключ
+### 6. Cursor pagination on `(deadline, id)`
 
-після логіну токен житиме в HttpOnly Cookie. так js на фронтенд не зможе прочитати цей токен і зменшується вірогідність крадіжки токена через XSS
+**Decision:** the task list comes in pages of 20, sorted by `deadline` ascending, tasks without a deadline last, then `id`. The cursor is the last row's deadline and id. The next page starts with `deadline > X OR (deadline = X AND id > Y)`. The response carries `total` and `nextCursor`.
 
-невалідне body - 400, клієнт просто бачить Invalid request body
-зайнятий email - 409, покизуємо повідлення що email зайнятий
-чужа task - 403, показуємо повідеомлення що доступ заборонено
-справжня помилка сервера - 500. Клієнт бачить Internal server error
+**Why:** with an offset, a task created or deleted above the current page shifts every row, so the next page repeats or skips one. A cursor starts after a known row. `id` is in the cursor because deadlines repeat, and only `(deadline, id)` points at exactly one row.
 
-timingSafeEqual - захищає процес перевірки від атак за часом
-scrypt для того щоб не блркувати event loop
+**Cost:** no jumping to page 7, only "next". The sort order is fixed by the cursor; a new sort needs a new cursor shape. `NULL` deadlines need their own branch in the condition.
 
-сервер не стартує при відсутності PORT a,j JWT_SECRET щоб відразу виявити пробелму а не в момент логіну
+### 7. The overview reads filtered lists from the database
 
-cookie з іншого сайту браузер додає, JSON-запит зупиняє preflight, бо origin не наш
+**Decision:** `GET /overview` returns up to five overdue tasks, up to five due in the next seven days, and per-project progress. The two lists are filtered, sorted and limited in the query. The client sends its own date as `today`, so "overdue" follows the user's day, not the server's time zone.
 
-при логіні за дозволена максимкм 5 запиів за 1 хв
+**Why:** the page needs a handful of rows, not the whole task table, and the database does that filtering better than JavaScript.
 
-Реєстрація має свій `rateLimit`, не той самий об'єкт, що логін. Спільний лічильник закрив би реєстрацію після п'яти невдалих логінів з тієї ж адреси. Вікно реєстрації — 10 за годину з однієї IP: мета не ловити перебір пароля, а не дати створювати акаунти пачками, бо квота Gemini спільна для всіх відвідувачів. Довге вікно ділять усі, хто сидить за одним NAT, наприклад офіс. Заголовок `x-register-bucket` стає ключем лише коли `npm_lifecycle_event === 'test'`; поза тестами він ігнорується. У тестах без цього заголовка лімітер пропускає запит, бо решта наборів реєструє користувачів з однієї адреси.
+**Cost, and what is not done yet:** the per-project numbers (`done`, `total`, `overdue`) are counted in JavaScript after loading every task of every project. That is fine for a demo and grows with the data. The fix is a filtered relation count in the query (`_count` with `where`), so the database returns three numbers per project instead of all rows.
 
-Список задач іде сторінками по 20. Порядок — `deadline` за зростанням, порожній дедлайн у кінці, при рівному дедлайні `id`. Курсор несе останні дедлайн і id, тож наступна сторінка починається після цього рядка. Offset при вставці вище повторює або пропускає рядок. У відповіді є `total` і `nextCursor`.
+### 8. The password reset token: hashed, single-use, one hour
 
-Access token живе 15 хвилин. Refresh — випадковий рядок, у `Session` лежить лише його SHA-256, у cookie він їде 7 днів і лише на шлях `/refresh`. Повтор того самого refresh не проходить: рядок уже вказує на новий хеш. Logout видаляє лише сесію з access token цього браузера, тож другий браузер лишається у своїй сесії. Guard пускає запит, лише якщо цей рядок ще живий, інакше видалений access token до `exp` ще пройшов би `jwt.verify`.
+**Decision:** the reset link carries a random token. `PasswordReset` stores only its SHA-256 and `expiresAt`, one hour ahead. A new request for the same email deletes the previous row. A successful reset changes the password, deletes the row and deletes every session of the user. The answer to "send me a link" is the same whether the account exists or not, and it is sent before the lookup and the email, so its timing does not tell either.
 
-Повтор refresh-токена вбиває сесію. Ротація записує в `Session` новий хеш, а старий переносить у `previousHash`. Якщо на `/refresh` приходить токен, якого немає в `tokenHash`, але він є в `previousHash`, одним токеном користуються двоє. Хто з них злодій, сервер не знає, тому видаляє всю сесію: вилітають обидва браузери цієї сесії, інші сесії користувача живуть. Межі такі. Спрацьовує, лише коли справжній користувач повернеться. Бачить тільки один крок ротації назад: після двох ротацій злодія старого токена немає ніде, і користувач отримує звичайний 401, а злодій лишається. Дві вкладки, що одночасно роблять refresh, виглядають як крадіжка. Повне рішення — таблиця всіх використаних хешів сесії; тут не зроблено, бо вистачає одного кроку на вікно access-токена в 15 хвилин.
+**Why:** hashed, so a leaked database gives no working links. Single-use, because the link sits in a mailbox for years. One hour, because a short window limits what a forwarded or intercepted email can do. Ending every session means whoever knew the old password is out.
 
-Другий «Break into subtasks» відхиляється, а не замінює список. Заміна стерла б рядки, які людина дописала або виправила після моделі. Поки в задачі є хоч одна підзадача, або розбір уже йде, сервер відповідає 409 і нічого не дописує. Кнопка на сторінці ховається, коли підзадачі вже є, і повертається, коли список знову порожній.
+**Cost:** a user who opens the email late has to ask again. The mail goes through Resend from `noreply@horokhov.dev`, a paid dependency. Requests are limited to 5 an hour per IP, separately from login.
 
-trust proxy стоїть у 2: перед процесом найближчий проксі Railway і CDN перед ним. Один хоп зупинявся на CDN, тож req.ip був не адресою відвідувача. Два хопи відкидають обидва, і ліміт логіну рахує адресу з ipify. true не ставимо, бо Express візьме найлівіший X-Forwarded-For, а його може підставити клієнт.
+### 9. Registration has its own limit
 
-`GET /health` перевіряє, що процес відповідає і база приймає `SELECT 1`. Інакше 503. Railway опитує цей шлях лише на API-сервісі під час деплою і перемикає трафік після 200. На сервісі сторінки цей шлях не ставлять: там його немає.
+**Decision:** `POST /register` allows 10 accounts an hour per IP, with its own counter. Login has another: 5 attempts a minute.
 
-Helmet стоїть на API. Content-Security-Policy вимкнено, бо відповіді JSON, а не сторінка. `Cross-Origin-Resource-Policy` лишається `cross-origin`: сторінка й API на різних хостах, і `same-origin` сховав би JSON від браузера. `Strict-Transport-Security` вимкнено, коли `COOKIE_SECURE=false`, щоб локальний HTTP не прилип до HTTPS. Кожен запит отримує `x-request-id`. Лог — один JSON-рядок із рівнем `info` або `error` для статусу від 500, без query string, бо там може бути токен скидання. У тестах рядок не друкується.
+**Why:** the login limit stops password guessing. The registration limit stops someone creating accounts in bulk, which matters because every account can spend the shared Gemini quota. A shared counter would lock registration after five failed logins from the same address.
 
-Sentry стоїть на застосунку Next, не на Express. Без `NEXT_PUBLIC_SENTRY_DSN` ініціалізація не відбувається, тож локальний запуск і CI не шлють події. Трейси й replay вимкнені: звіт потрібен про помилку, не про сесію.
+**Cost:** everyone behind one NAT, an office for example, shares the hour. That is acceptable for this app. Tests send `x-register-bucket` to get their own counter; outside tests the header is ignored.
 
-Посилання на скидання пароля живе годину. У `PasswordReset` лежить лише SHA-256, сирий токен є в листі. Новий запит для тієї самої пошти стирає попередній хеш, тож старий лист уже не діє. Відповідь однакова, є акаунт чи ні. Успішне скидання міняє пароль, видаляє хеш і всі сесії цього користувача. Лист іде через Resend з `noreply@horokhov.dev`. Запит листа обмежений п'ятьма на годину з однієї IP, окремо від логіну. У тестах лист не відправляється: адреса й посилання лишаються в пам'яті процесу.
+### 10. A separate Express API instead of Next route handlers
 
-Сторінка анімується лише на вході, без анімації виходу. `AnimatePresence mode="wait"` з `key={pathname}` у App Router монтував сторінку двічі: елемент, що виходить, уже рендерить нові `children`, тож нова сторінка на мить існувала двічі. E2E ловив це як дубль елементів. Тому `AnimatePresence` прибрано, у `pageMotion.page` немає `exit`.
+**Decision:** the API is its own Express process in `server/`, next to the Next.js app in `src/`. Both are deployed as separate Railway services from one repository.
+
+**Why:** the goal was to learn Node and Express properly: middleware, error handling, rate limits, a process with its own health check. A standalone API can also serve another client.
+
+**Cost:** two services, two deploys, CORS, and the cookie setup in decision 1. For this app, Next route handlers would have been enough.
+
+## Smaller decisions
+
+### Frontend
+
+- **Tailwind CSS 4, not CSS Modules.** Utility classes are what React and Next codebases and generated UI use. Tailwind loads through `@tailwindcss/postcss`; the theme lives in `src/index.css`.
+- **Next.js App Router.** Routes are files in `src/app`. `(app)` holds the signed-in pages behind `Layout`, which checks `/me`; `(auth)` holds login, register and the reset pages.
+- **TanStack Query owns server data.** Lists and details come from `useQuery`, changes go through `useMutation`, and pages that need the same data share one cache entry. No fetching in server components and no server actions, because the cookies belong to the API host.
+- **`'use client'` only where hooks are needed.** `page.tsx` files stay server components and export `metadata`; client pages that cannot export it get a small `layout.tsx` that only sets the title.
+- **The page animates in, not out.** `AnimatePresence mode="wait"` with `key={pathname}` mounted the new page twice in the App Router: the exiting element already rendered the new children. End-to-end tests caught duplicated elements. The exit animation was dropped.
+- **Focus after delete.** Deleting a row moves focus to the next row, the previous one, or the empty state, so keyboard and screen reader users do not lose their place.
+
+### API and operations
+
+- **A second "Break into subtasks" is refused, not merged.** Replacing the list would erase rows the user edited after the model. While a task has subtasks or a breakdown is running, the server answers `409`.
+- **Error codes:** an invalid body is `400`, a taken email `409`, someone else's task `404`, not `403`, because `403` would confirm that the id exists, a server failure `500` with a generic message.
+- **Passwords use `scrypt`** through the async API, so hashing does not block the event loop, and compare with `timingSafeEqual`.
+- **The server refuses to start without `PORT` or `JWT_SECRET`,** so a broken deploy fails at once, not at the first login.
+- **`trust proxy` is 2.** Railway's proxy and the CDN in front of it are two hops; with one, `req.ip` was the CDN and the login limit counted the wrong address. `true` is not used, because the client controls the leftmost `X-Forwarded-For`.
+- **`GET /health`** answers `200` only when the process runs and PostgreSQL answers `SELECT 1`, otherwise `503`. Railway switches traffic to a new deploy after it.
+- **Helmet on the API,** with CSP off because the answers are JSON, and `Cross-Origin-Resource-Policy: cross-origin` because the page reads them from another host. HSTS is off when `COOKIE_SECURE=false`, so local HTTP does not stick to HTTPS.
+- **Logs** are one JSON line per request with a level, a request id and the status, without the query string, because a reset token could be in it.
+- **Sentry is on the Next app only,** and only when `NEXT_PUBLIC_SENTRY_DSN` is set, so local runs and CI send nothing. Traces and replay are off.
+- **Docker Compose runs the API and PostgreSQL locally.** The Dockerfile is `docker/api.Dockerfile`, not in the root: Railway builds every service of a repository with a root `Dockerfile`, and the page service broke when it did. Production is built by Railway from `package.json`.
