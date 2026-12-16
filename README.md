@@ -8,6 +8,15 @@ Live app: https://tasks.horokhov.dev/
 
 Open the live app and press **Try the demo** on the login page. It creates a fresh account with sample projects and tasks and signs you in. Nobody else sees your copy. Copies older than 24 hours are deleted the next time someone starts a demo.
 
+## Screenshots
+
+|                                                                                        |                                                                                   |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| ![The login page with the Try the demo button](docs/screenshots/login.png)             | ![The overview: overdue tasks and the next 7 days](docs/screenshots/overview.png) |
+| **Login** with the demo button                                                         | **Overview:** what is overdue and what is due in the next 7 days                  |
+| ![A project page with search, filters and the task list](docs/screenshots/project.png) | ![A task page with subtasks written by Gemini](docs/screenshots/task.png)         |
+| **Project:** search, filters and tasks with priority and deadline                      | **Task:** subtasks from Break into subtasks                                       |
+
 ## Stack
 
 - **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, framer-motion, Zod
@@ -30,7 +39,7 @@ flowchart LR
 - The page and the API are two Railway services under one domain, so the auth cookies stay same-site.
 - Every protected request checks the JWT signature and then that its `Session` row still exists. Logout, a password reset or a reused refresh token deletes the row, and the session ends at once.
 - Generating subtasks answers `202` with a job id. The job runs after the response, and the page polls `GET /tasks/:taskId/jobs/:id` until it is done or failed.
-- Lists are paged with a cursor of `(deadline, id)`. The overview counts are computed in SQL.
+- Lists are paged with a cursor of `(deadline, id)`. The overview's overdue and upcoming lists are filtered and limited in the query.
 
 The reasons behind these choices are in [docs/technical-decisions.md](docs/technical-decisions.md).
 
