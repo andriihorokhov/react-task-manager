@@ -1,9 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useCreateProject, useProjects } from '../hooks/useProjects';
-import Link from 'next/link';
 import Button from './Button';
 import Modal from './Modal';
+import ProjectCard from './ProjectCard';
 import ProjectForm from './ProjectForm';
 
 export default function ProjectsList() {
@@ -40,12 +40,7 @@ export default function ProjectsList() {
       <ul className="flex flex-col gap-2">
         {data?.map((project) => (
           <li key={project.id}>
-            <Link
-              href={`/projects/${project.id}`}
-              className="card block px-4 py-3 font-medium transition-colors duration-150 hover:border-line-strong hover:bg-raised"
-            >
-              {project.name}
-            </Link>
+            <ProjectCard project={project} />
           </li>
         ))}
       </ul>

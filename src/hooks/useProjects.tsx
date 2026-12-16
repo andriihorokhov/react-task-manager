@@ -8,12 +8,14 @@ import {
 } from '../api/projects';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clientToday } from '../lib/today';
 
 export function useProjects() {
+  const today = clientToday();
   const { data, isLoading, error } = useQuery({
-    queryKey: ['projects'],
+    queryKey: ['projects', 'list', today],
     queryFn: async () => {
-      return getProjects();
+      return getProjects(today);
     },
   });
 

@@ -2,21 +2,68 @@ import prisma from './db.ts';
 import type { Priority } from '../prisma/generated/enums.ts';
 import { demoUserName, buildDemoData } from '../prisma/demo-data.ts';
 import crypto from 'node:crypto';
-const getProjectsPrisma = async (userId?: number) => {
+type ProjectCounts = {
+  totalTasks: number;
+  completedTasks: number;
+  overdueCount: number;
+};
+
+const noTasks: ProjectCounts = {
+  totalTasks: 0,
+  completedTasks: 0,
+  overdueCount: 0,
+};
+
+// One grouped query instead of loading every task: Postgres counts, Node only reads three numbers per project.
+const countProjectTasks = async (userId: number, today?: string) => {
+  const rows = await prisma.$queryRaw<
+    { projectId: number; total: bigint; completed: bigint; overdue: bigint }[]
+  >`
+    SELECT t."projectId",
+      COUNT(*) AS total,
+      COUNT(*) FILTER (WHERE t.published) AS completed,
+      COUNT(*) FILTER (
+        WHERE NOT t.published
+          AND t.deadline < COALESCE(${today ?? null}::date, CURRENT_DATE)
+      ) AS overdue
+    FROM "Task" t
+    JOIN "Project" p ON p.id = t."projectId"
+    WHERE p."authorId" = ${userId}
+    GROUP BY t."projectId"
+  `;
+  return new Map<number, ProjectCounts>(
+    rows.map((row) => [
+      row.projectId,
+      {
+        totalTasks: Number(row.total),
+        completedTasks: Number(row.completed),
+        overdueCount: Number(row.overdue),
+      },
+    ]),
+  );
+};
+
+const getProjectsPrisma = async (userId?: number, today?: string) => {
   if (!userId) {
     return [];
   }
-  const projects = await prisma.project.findMany({
-    where: { authorId: userId },
-    select: {
-      id: true,
-      name: true,
-      authorId: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
-  return projects;
+  const [projects, counts] = await Promise.all([
+    prisma.project.findMany({
+      where: { authorId: userId },
+      select: {
+        id: true,
+        name: true,
+        authorId: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    }),
+    countProjectTasks(userId, today),
+  ]);
+  return projects.map((project) => ({
+    ...project,
+    ...(counts.get(project.id) ?? noTasks),
+  }));
 };
 const createProjectPrisma = async (
   userId: number,
@@ -565,38 +612,20 @@ const getOverviewPrisma = async (userId: number, today: string) => {
     },
   });
 
-  const projects = await prisma.project.findMany({
-    where: { authorId: userId },
-    orderBy: { name: 'asc' },
-    select: {
-      id: true,
-      name: true,
-      tasks: {
-        select: {
-          published: true,
-          deadline: true,
-        },
-      },
-    },
-  });
+  const [projects, counts] = await Promise.all([
+    prisma.project.findMany({
+      where: { authorId: userId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    }),
+    countProjectTasks(userId, today),
+  ]);
 
-  const projectSummaries = projects.map((project) => {
-    const totalTasks = project.tasks.length;
-    const completedTasks = project.tasks.filter(
-      (task) => task.published,
-    ).length;
-    const overdueCount = project.tasks.filter(
-      (task) =>
-        !task.published && task.deadline !== null && task.deadline < todayDate,
-    ).length;
-    return {
-      id: project.id,
-      name: project.name,
-      totalTasks,
-      completedTasks,
-      overdueCount,
-    };
-  });
+  const projectSummaries = projects.map((project) => ({
+    id: project.id,
+    name: project.name,
+    ...(counts.get(project.id) ?? noTasks),
+  }));
 
   return { overdueTasks, upcomingTasks, projects: projectSummaries };
 };

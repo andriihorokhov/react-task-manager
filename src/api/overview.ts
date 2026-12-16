@@ -1,4 +1,4 @@
-import type { Priority } from '../types';
+import type { Priority, ProjectSummary } from '../types';
 import { apiFetch } from './client';
 
 type OverviewTask = {
@@ -10,13 +10,7 @@ type OverviewTask = {
   projectName: string;
 };
 
-type OverviewProject = {
-  id: string;
-  name: string;
-  totalTasks: number;
-  completedTasks: number;
-  overdueCount: number;
-};
+type OverviewProject = ProjectSummary;
 
 type Overview = {
   overdue: OverviewTask[];

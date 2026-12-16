@@ -1061,6 +1061,62 @@ describe('Tasks API', () => {
       server.close();
     }
   });
+  it('returns the same task counts on the projects list, zeros for an empty project', async () => {
+    const server = app.default.listen(0);
+    const address = server.address() as AddressInfo;
+    await registerUser('projects-counts@test.com', server);
+    const user = await prisma.user.findUnique({
+      where: { email: 'projects-counts@test.com' },
+    });
+    if (!user) {
+      throw new Error('User not found');
+    }
+    const project = await createProject(user.id);
+    const emptyProject = await createProject(user.id);
+    const overdueTask = await createTask(user.id, project.id);
+    const completedTask = await createTask(user.id, project.id);
+    await createTask(user.id, project.id);
+    await prisma.task.update({
+      where: { id: overdueTask.id },
+      data: { deadline: new Date('2026-06-14') },
+    });
+    await prisma.task.update({
+      where: { id: completedTask.id },
+      data: { published: true, deadline: new Date('2026-06-14') },
+    });
+    try {
+      const loginResponse = await loginUser('projects-counts@test.com', server);
+      const cookie = loginResponse.headers
+        .get('Set-Cookie')
+        ?.split(';')[0] as string;
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/projects?today=2026-06-15`,
+        {
+          credentials: 'include',
+          headers: { Cookie: cookie },
+        },
+      );
+      const body = (await response.json()) as {
+        id: number;
+        totalTasks: number;
+        completedTasks: number;
+        overdueCount: number;
+      }[];
+      const withTasks = body.find((item) => item.id === project.id);
+      const empty = body.find((item) => item.id === emptyProject.id);
+      assert.equal(response.status, 200);
+      assert.equal(withTasks?.totalTasks, 3);
+      assert.equal(withTasks?.completedTasks, 1);
+      assert.equal(withTasks?.overdueCount, 1);
+      assert.equal(empty?.totalTasks, 0);
+      assert.equal(empty?.completedTasks, 0);
+      assert.equal(empty?.overdueCount, 0);
+    } finally {
+      await prisma.project.delete({ where: { id: emptyProject.id } });
+      await deleteProjectAndUser(project.id, user.id);
+      server.close();
+    }
+  });
   it('shows no other account tasks on the overview', async () => {
     const server = app.default.listen(0);
     const address = server.address() as AddressInfo;

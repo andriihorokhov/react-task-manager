@@ -1,4 +1,4 @@
-import { Project } from '../types';
+import type { Project, ProjectSummary } from '../types';
 import { apiFetch } from './client';
 const API_URL: string = `${process.env.NEXT_PUBLIC_API_URL}/projects`;
 
@@ -10,12 +10,15 @@ function throwIfNotOk(response: Response, message: string) {
   throw new Error(message);
 }
 
-const getProjects = async () => {
-  const response = await apiFetch(API_URL, {
-    credentials: 'include',
-  });
+const getProjects = async (today: string) => {
+  const response = await apiFetch(
+    `${API_URL}?today=${encodeURIComponent(today)}`,
+    {
+      credentials: 'include',
+    },
+  );
   throwIfNotOk(response, 'Failed to fetch projects');
-  return (await response.json()) as Project[];
+  return (await response.json()) as ProjectSummary[];
 };
 
 const getProject = async (id: string) => {

@@ -58,11 +58,20 @@ type Project = {
   tasks: Task[];
 };
 
+type ProjectSummary = {
+  id: string;
+  name: string;
+  totalTasks: number;
+  completedTasks: number;
+  overdueCount: number;
+};
+
 export type {
   TaskStatus,
   Priority,
   Task,
   Project,
+  ProjectSummary,
   Subtask,
   TaskWithSubtasks,
   CreateTaskInput,

@@ -93,6 +93,9 @@ const passwordResetMessage =
 const overviewQuerySchema = z.object({
   today: z.iso.date(),
 });
+const projectsQuerySchema = z.object({
+  today: z.iso.date().optional(),
+});
 
 const getOverview = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
@@ -146,7 +149,8 @@ const postDemo = async (req: Request, res: Response) => {
 };
 const getProjects = async (req: Request, res: Response) => {
   const user = (req as Request & { user?: { userId?: number } }).user;
-  const projects = await getProjectsPrisma(user?.userId);
+  const { today } = projectsQuerySchema.parse(req.query);
+  const projects = await getProjectsPrisma(user?.userId, today);
   res.status(200).json(projects);
 };
 const createProject = async (req: Request, res: Response) => {

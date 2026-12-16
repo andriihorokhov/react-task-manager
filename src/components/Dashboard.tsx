@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { getOverview } from '../api/overview';
 import { DeadlineBadge } from './TaskRowMeta';
 import { apiFetch } from '../api/client';
-
-const clientToday = () => new Intl.DateTimeFormat('en-CA').format(new Date());
+import { clientToday } from '../lib/today';
+import ProjectCard from './ProjectCard';
 
 const fetchMe = async () => {
   const response = await apiFetch(`${process.env.NEXT_PUBLIC_API_URL}/me`);
@@ -136,18 +136,7 @@ export default function Dashboard() {
         <ul className="grid gap-3">
           {overview.projects.map((project) => (
             <li key={project.id}>
-              <Link
-                href={`/projects/${project.id}`}
-                className="card block px-4 py-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised"
-              >
-                <div className="font-medium">{project.name}</div>
-                <p className="text-sm text-muted">
-                  {project.completedTasks}/{project.totalTasks} done
-                  {project.overdueCount > 0
-                    ? ` · ${project.overdueCount} overdue`
-                    : ''}
-                </p>
-              </Link>
+              <ProjectCard project={project} />
             </li>
           ))}
         </ul>
