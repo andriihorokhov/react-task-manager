@@ -26,10 +26,12 @@ test('logged in, created a task', async ({ page }) => {
   ).toBeVisible();
 
   await page.goto('/projects');
+  await page.getByRole('button', { name: 'New project' }).click();
   await page.getByPlaceholder('Project name').fill(projectName);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('link', { name: projectName }).click();
 
+  await page.getByRole('button', { name: 'New task' }).click();
   await page.getByPlaceholder('Add a new task').fill(title);
   await page.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText(title)).toBeVisible();

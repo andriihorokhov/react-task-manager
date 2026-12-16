@@ -4,10 +4,12 @@ export default function ProjectForm({
   createProject,
   creatingProject,
   creatingProjectError,
+  onCreated,
 }: {
   createProject: (name: string, description: string) => Promise<boolean>;
   creatingProject: boolean;
   creatingProjectError: string | null;
+  onCreated?: () => void;
 }) {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -19,6 +21,7 @@ export default function ProjectForm({
     const success = await createProject(name, description);
     if (success) {
       form.reset();
+      onCreated?.();
     }
   };
 

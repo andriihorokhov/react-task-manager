@@ -7,10 +7,12 @@ export default function TaskForm({
   createTask,
   creatingTask,
   creatingTaskError,
+  onCreated,
 }: {
   createTask: (input: CreateTaskInput) => Promise<boolean>;
   creatingTask: boolean;
   creatingTaskError: string | null;
+  onCreated?: () => void;
 }) {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -37,6 +39,7 @@ export default function TaskForm({
     const success = await createTask(input);
     if (success) {
       form.reset();
+      onCreated?.();
     }
   };
   return (

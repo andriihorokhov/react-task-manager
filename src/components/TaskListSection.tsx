@@ -6,6 +6,7 @@ import { useTasks } from '../hooks/useTasks';
 import Button from './Button';
 import FilterButtons from './FilterButtons';
 import Header from './Header';
+import Modal from './Modal';
 import TaskForm from './TaskForm';
 import TaskList from './TaskList';
 import TaskSearch from './TaskSearch';
@@ -14,6 +15,7 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isGlobalList = projectId === undefined;
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   const urlStatus = searchParams.get('status') ?? 'all';
   const urlFilter: TaskStatus =
@@ -89,11 +91,28 @@ export default function TaskListSection({ projectId }: { projectId?: string }) {
     <>
       {isGlobalList ? <Header /> : null}
       {projectId ? (
-        <TaskForm
-          createTask={handleCreate}
-          creatingTask={creatingTask}
-          creatingTaskError={creatingTaskError}
-        />
+        <>
+          <Button
+            variant="primary"
+            type="button"
+            className="self-start"
+            onClick={() => setIsCreateOpen(true)}
+          >
+            New task
+          </Button>
+          <Modal
+            open={isCreateOpen}
+            onClose={() => setIsCreateOpen(false)}
+            title="New task"
+          >
+            <TaskForm
+              createTask={handleCreate}
+              creatingTask={creatingTask}
+              creatingTaskError={creatingTaskError}
+              onCreated={() => setIsCreateOpen(false)}
+            />
+          </Modal>
+        </>
       ) : (
         <p className="text-sm text-muted">
           Create tasks inside a project from the Projects page.
