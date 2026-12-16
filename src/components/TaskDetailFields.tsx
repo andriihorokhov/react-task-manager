@@ -10,11 +10,13 @@ export default function TaskDetailFields({
   updateTask,
   updatingTask,
   updatingTaskError,
+  actions,
 }: {
   task: TaskWithSubtasks;
   updateTask: (input: TaskUpdateInput) => Promise<boolean>;
   updatingTask: boolean;
   updatingTaskError: string | null;
+  actions?: React.ReactNode;
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editedName, setEditedName] = useState(task.name);
@@ -160,6 +162,7 @@ export default function TaskDetailFields({
             Edit
           </Button>
         )}
+        {actions}
       </div>
       {updatingTaskError && (
         <div className="text-sm text-danger" role="alert">

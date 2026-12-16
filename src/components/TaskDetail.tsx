@@ -144,29 +144,31 @@ export default function TaskDetail() {
         updateTask={updateTask}
         updatingTask={updatingTask}
         updatingTaskError={updatingTaskError}
+        actions={
+          <>
+            <Button
+              variant="danger"
+              type="button"
+              onClick={() => void deleteTask()}
+              disabled={deletingTask}
+            >
+              {deletingTask ? 'Deleting...' : 'Delete'}
+            </Button>
+            <Button
+              variant="tertiary"
+              type="button"
+              onClick={() => void toggleComplete()}
+              disabled={toggleCompleteLoading}
+            >
+              {toggleCompleteLoading
+                ? 'Loading...'
+                : task.completed
+                  ? 'Mark incomplete'
+                  : 'Mark complete'}
+            </Button>
+          </>
+        }
       />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="danger"
-          type="button"
-          onClick={() => void deleteTask()}
-          disabled={deletingTask}
-        >
-          {deletingTask ? 'Deleting...' : 'Delete'}
-        </Button>
-        <Button
-          variant="tertiary"
-          type="button"
-          onClick={() => void toggleComplete()}
-          disabled={toggleCompleteLoading}
-        >
-          {toggleCompleteLoading
-            ? 'Loading...'
-            : task.completed
-              ? 'Mark incomplete'
-              : 'Mark complete'}
-        </Button>
-      </div>
       {deletingTaskError && (
         <div className="text-sm text-danger" role="alert">
           <p>{deletingTaskError}</p>

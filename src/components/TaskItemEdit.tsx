@@ -23,12 +23,14 @@ export default function TaskItemEdit({
   editTask,
   editingTask,
   editingId,
+  actions,
 }: {
   task: TaskRow;
   showProject?: boolean;
   editTask: (id: string, title: string) => Promise<boolean>;
   editingTask: boolean;
   editingId: string | null;
+  actions?: React.ReactNode;
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editedTitle, setEditedTitle] = useState(task.name);
@@ -106,6 +108,7 @@ export default function TaskItemEdit({
             {editingTask && editingId === task.id ? 'Saving...' : 'Save'}
           </Button>
         )}
+        {actions}
       </div>
     </>
   );

@@ -73,32 +73,36 @@ function TaskItem({
         editTask={editTask}
         editingTask={editingTask}
         editingId={editingId}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          children={
-            deletingTask && deletingId === task.id ? 'Deleting...' : 'Delete'
-          }
-          variant="danger"
-          type="button"
-          onClick={() => deleteTask(task.id)}
-          disabled={deletingTask && deletingId === task.id}
-        ></Button>
+        actions={
+          <>
+            <Button
+              children={
+                deletingTask && deletingId === task.id
+                  ? 'Deleting...'
+                  : 'Delete'
+              }
+              variant="danger"
+              type="button"
+              onClick={() => deleteTask(task.id)}
+              disabled={deletingTask && deletingId === task.id}
+            ></Button>
 
-        <Button
-          children={
-            toggleCompleteLoading && toggleCompleteId === task.id
-              ? 'Loading...'
-              : task.completed
-                ? 'Incomplete'
-                : 'Complete'
-          }
-          variant="tertiary"
-          type="button"
-          onClick={() => toggleComplete(task.id)}
-          disabled={toggleCompleteLoading && toggleCompleteId === task.id}
-        ></Button>
-      </div>
+            <Button
+              children={
+                toggleCompleteLoading && toggleCompleteId === task.id
+                  ? 'Loading...'
+                  : task.completed
+                    ? 'Incomplete'
+                    : 'Complete'
+              }
+              variant="tertiary"
+              type="button"
+              onClick={() => toggleComplete(task.id)}
+              disabled={toggleCompleteLoading && toggleCompleteId === task.id}
+            ></Button>
+          </>
+        }
+      />
       {deletingTaskError && deletingId === task.id && (
         <div className="text-sm text-danger" role="alert">
           <p>{deletingTaskError}</p>

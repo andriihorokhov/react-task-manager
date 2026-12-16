@@ -90,7 +90,9 @@ export default function Dashboard() {
                   {task.name}
                 </Link>
                 <span className="flex flex-wrap items-center justify-between gap-1.5 text-sm text-muted">
-                  {task.projectName} · {task.priority} ·{' '}
+                  <span>
+                    {task.projectName} · {task.priority}
+                  </span>
                   <DeadlineBadge deadline={task.deadline} />
                 </span>
               </li>
@@ -116,7 +118,9 @@ export default function Dashboard() {
                   {task.name}
                 </Link>
                 <span className="flex flex-wrap items-center justify-between gap-1.5 text-sm text-muted">
-                  {task.projectName} · {task.priority} ·{' '}
+                  <span>
+                    {task.projectName} · {task.priority}
+                  </span>
                   <DeadlineBadge deadline={task.deadline} />
                 </span>
               </li>
