@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Project } from '../types';
 import Button from './Button';
+import ConfirmDialog from './ConfirmDialog';
 
 type ProjectWithTasks = Pick<Project, 'id' | 'name' | 'description'>;
 
@@ -100,45 +101,36 @@ export default function ProjectItem({
             variant="tertiary"
             type="button"
             onClick={() => setIsEditMode(true)}
-            disabled={isDeleteConfirm}
           >
             Edit
           </Button>
         )}
 
-        {!isEditMode &&
-          (isDeleteConfirm ? (
-            <>
-              <p className="w-full text-sm text-muted">
-                Delete this project and all of its tasks?
-              </p>
-              <Button
-                variant="tertiary"
-                type="button"
-                onClick={() => setIsDeleteConfirm(false)}
-                disabled={deletingProject}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                type="button"
-                disabled={deletingProject}
-                onClick={() => void deleteProject()}
-              >
-                {deletingProject ? 'Deleting...' : 'Delete project'}
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="danger"
-              type="button"
-              onClick={() => setIsDeleteConfirm(true)}
-            >
-              Delete
-            </Button>
-          ))}
+        {!isEditMode && (
+          <Button
+            variant="danger"
+            type="button"
+            onClick={() => setIsDeleteConfirm(true)}
+          >
+            Delete
+          </Button>
+        )}
       </div>
+
+      <ConfirmDialog
+        open={isDeleteConfirm}
+        title="Delete project"
+        message={`Delete "${project.name}" and all of its tasks? This cannot be undone.`}
+        confirmLabel="Delete project"
+        pending={deletingProject}
+        onConfirm={async () => {
+          const deleted = await deleteProject();
+          if (!deleted) {
+            setIsDeleteConfirm(false);
+          }
+        }}
+        onCancel={() => setIsDeleteConfirm(false)}
+      />
 
       {updatingProjectError && (
         <div className="text-sm text-danger" role="alert">

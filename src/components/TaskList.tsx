@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from '../types';
+import ConfirmDialog from './ConfirmDialog';
 import TaskItem from './TaskItem';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePageMotion } from '../lib/pageMotion';
@@ -51,6 +52,14 @@ function TaskList({
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const emptyRef = useRef<HTMLDivElement>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const confirmTask = tasks.find((task) => task.id === confirmId);
+
+  const confirmDelete = () => {
+    if (!confirmId) return;
+    setConfirmId(null);
+    void handleDelete(confirmId);
+  };
 
   const handleDelete = async (id: string) => {
     const index = tasks.findIndex((task) => task.id === id);
@@ -132,7 +141,7 @@ function TaskList({
                 key={task.id}
                 task={task}
                 showProject={showProject}
-                deleteTask={handleDelete}
+                deleteTask={setConfirmId}
                 toggleComplete={toggleComplete}
                 editTask={editTask}
                 deletingTask={deletingTask}
@@ -156,6 +165,14 @@ function TaskList({
           </AnimatePresence>
         </motion.ul>
       )}
+      <ConfirmDialog
+        open={confirmTask !== undefined}
+        title="Delete task"
+        message={`Delete "${confirmTask?.name ?? ''}"? This cannot be undone.`}
+        confirmLabel="Delete task"
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmId(null)}
+      />
     </section>
   );
 }

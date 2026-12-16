@@ -6,6 +6,7 @@ function Button({
   disabled,
   onClick,
   ariaPressed,
+  ref,
 }: {
   children: React.ReactNode;
   variant: 'primary' | 'secondary' | 'tertiary' | 'danger';
@@ -14,6 +15,7 @@ function Button({
   disabled?: boolean;
   onClick?: () => void;
   ariaPressed?: boolean;
+  ref?: React.Ref<HTMLButtonElement>;
 }) {
   const variants = {
     primary:
@@ -31,6 +33,7 @@ function Button({
 
   return (
     <button
+      ref={ref}
       type={type || 'button'}
       aria-pressed={ariaPressed}
       className={[ariaPressed ? pressed : variants[variant], className]

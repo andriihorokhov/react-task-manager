@@ -54,6 +54,14 @@ function List({
   );
 }
 
+async function deleteAndConfirm(
+  user: ReturnType<typeof userEvent.setup>,
+  row: number,
+) {
+  await user.click(screen.getAllByRole('button', { name: 'Delete' })[row]);
+  await user.click(screen.getByRole('button', { name: 'Delete task' }));
+}
+
 describe('TaskList delete focus', () => {
   afterEach(() => {
     cleanup();
@@ -65,21 +73,21 @@ describe('TaskList delete focus', () => {
         initial={[task('1', 'First'), task('2', 'Second'), task('3', 'Third')]}
       />,
     );
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
+    await deleteAndConfirm(user, 1);
     expect(document.activeElement).toHaveTextContent('Third');
   });
 
   it('moves focus to the previous row when the last task is deleted', async () => {
     const user = userEvent.setup();
     render(<List initial={[task('1', 'First'), task('2', 'Second')]} />);
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
+    await deleteAndConfirm(user, 1);
     expect(document.activeElement).toHaveTextContent('First');
   });
 
   it('moves focus to the empty state when the only task is deleted', async () => {
     const user = userEvent.setup();
     render(<List initial={[task('1', 'Only')]} />);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await deleteAndConfirm(user, 0);
     expect(document.activeElement).toHaveTextContent(
       'No tasks found. Add a new task to get started.',
     );
@@ -93,8 +101,26 @@ describe('TaskList delete focus', () => {
         onDelete={async () => false}
       />,
     );
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    await deleteAndConfirm(user, 0);
     expect(screen.getByText('Second')).toBeInTheDocument();
     expect(document.activeElement?.closest('li')).toHaveTextContent('First');
+  });
+
+  it('keeps the task and returns focus to its Delete button on Cancel', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn(async () => true);
+    render(
+      <List
+        initial={[task('1', 'First'), task('2', 'Second')]}
+        onDelete={onDelete}
+      />,
+    );
+    const deleteButton = screen.getAllByRole('button', { name: 'Delete' })[0];
+    await user.click(deleteButton);
+    expect(document.activeElement).toHaveTextContent('Cancel');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText('First')).toBeInTheDocument();
+    expect(document.activeElement).toBe(deleteButton);
   });
 });

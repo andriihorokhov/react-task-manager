@@ -5,30 +5,42 @@ export default function Modal({
   open,
   onClose,
   title,
+  alert = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  alert?: boolean;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && !dialog.open) {
+    if (open) {
+      if (dialog.open) return;
+      returnFocusRef.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
+      return;
     }
-    if (!open && dialog.open) {
+    if (dialog.open) {
       dialog.close();
     }
+    // Back to the button that opened it, unless that button is gone (its row was deleted).
+    if (returnFocusRef.current?.isConnected) {
+      returnFocusRef.current.focus();
+    }
+    returnFocusRef.current = null;
   }, [open]);
 
   return (
     <dialog
       ref={dialogRef}
+      role={alert ? 'alertdialog' : undefined}
       aria-labelledby={titleId}
       className="m-auto w-[min(100%-2rem,28rem)] rounded-xl border border-line bg-canvas p-0 text-fg shadow-xl backdrop:bg-black/60"
       onClose={onClose}

@@ -27,7 +27,7 @@ export default function ProjectForm({
 
   return (
     <>
-      <form className="card flex flex-col gap-3 p-4" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <label className="flex flex-col gap-1 text-sm text-muted">
           Name
           <input
